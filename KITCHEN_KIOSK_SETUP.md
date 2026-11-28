@@ -8,12 +8,12 @@ Complete guide to setting up a Raspberry Pi (Debian 13 / Raspberry Pi OS Lite 64
 
 Flash **Raspberry Pi OS Lite (64-bit)** (or Debian 13 `trixie`) with SSH enabled and a non-root user (referred to below as `<USER>`).
 
-Update the system and install Python, the Wayland kiosk compositor (`cage`), Chromium, HDMI power tools (`wlr-randr`, `ddcutil`), and color emoji support (required so weather icons like `☀️` render in full color instead of monochrome):
+Update the system and install Python, the Wayland kiosk compositor (`sway`), Chromium, HDMI power tools (`wlr-randr`, `ddcutil`), and color emoji support (required so weather icons like `☀️` render in full color instead of monochrome):
 
 ```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y git python3-venv python3-pip curl \
-  cage chromium wlr-randr ddcutil fonts-noto-color-emoji
+  sway chromium wlr-randr ddcutil fonts-noto-color-emoji
 ```
 
 ---
@@ -100,9 +100,21 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
 
 ---
 
-## 4. Full-Screen Wayland Kiosk (`cage` + `chromium`)
+## 4. Full-Screen Wayland Kiosk (`sway` + `chromium`)
 
-1. **Create `~/kiosk.sh`** (waits for Gunicorn on port `8000`, then launches Chromium full-screen inside `cage`):
+1. **Create `~/.config/sway/config`** (auto-hides the mouse cursor after 1 second and launches Chromium full-screen):
+   ```bash
+   mkdir -p ~/.config/sway
+   cat > ~/.config/sway/config << 'EOF'
+   default_border none
+   seat * hide_cursor 1000
+   seat * hide_cursor when-typing enable
+   output HDMI-A-1 enable
+   exec chromium --kiosk --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble --check-for-update-interval=31536000 http://127.0.0.1:8000/
+   EOF
+   ```
+
+2. **Create `~/kiosk.sh`** (waits for Gunicorn on port `8000`, then starts `sway`):
    ```bash
    cat > ~/kiosk.sh << 'EOF'
    #!/usr/bin/env bash
@@ -113,14 +125,7 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
      sleep 1
    done
    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-   exec cage -s -- chromium \
-     --kiosk \
-     --noerrdialogs \
-     --disable-infobars \
-     --no-first-run \
-     --disable-session-crashed-bubble \
-     --check-for-update-interval=31536000 \
-     http://127.0.0.1:8000/
+   exec sway
    EOF
    chmod +x ~/kiosk.sh
    ```
@@ -158,16 +163,24 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
    cat > ~/screen-off.sh << 'EOF'
    #!/usr/bin/env bash
    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-   export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-   wlr-randr --output HDMI-A-1 --off
+   export SWAYSOCK="$(ls -t "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -n 1)"
+   if [ -n "$SWAYSOCK" ]; then
+     exec swaymsg output HDMI-A-1 dpms off
+   fi
+   export WAYLAND_DISPLAY="$(ls -t "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null | grep -v '\.lock$' | head -n 1 | xargs -r basename)"
+   exec wlr-randr --output HDMI-A-1 --off
    EOF
    chmod +x ~/screen-off.sh
 
    cat > ~/screen-on.sh << 'EOF'
    #!/usr/bin/env bash
    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-   export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-   wlr-randr --output HDMI-A-1 --on
+   export SWAYSOCK="$(ls -t "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -n 1)"
+   if [ -n "$SWAYSOCK" ]; then
+     exec swaymsg output HDMI-A-1 dpms on
+   fi
+   export WAYLAND_DISPLAY="$(ls -t "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null | grep -v '\.lock$' | head -n 1 | xargs -r basename)"
+   exec wlr-randr --output HDMI-A-1 --on
    EOF
    chmod +x ~/screen-on.sh
    ```
@@ -222,3 +235,4 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
    ```bash
    systemctl --user start kiosk-screen-off.service && sleep 5 && systemctl --user start kiosk-screen-on.service
    ```
+
