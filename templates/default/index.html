@@ -35,6 +35,10 @@
             scrollbar-width: none; /* Firefox fallback */
         }
 
+        body.hide-cursor, body.hide-cursor * {
+            cursor: none !important;
+        }
+
         .dashboard-container {
             display: flex;
             flex-direction: column;
@@ -1200,6 +1204,10 @@
                 toggleRadarView(backendShowRadar && bgConfig.enable_radar);
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
+                if (typeof resetScheduleScrollTimer === 'function') {
+                    const sc = document.querySelector('.schedule-content');
+                    if (sc && sc.scrollTop > 0) resetScheduleScrollTimer();
+                }
             } catch (e) { console.error("Failed to load config", e); }
         }
 
@@ -1245,6 +1253,10 @@
                 toggleRadarView(backendShowRadar && bgConfig.enable_radar);
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
+                if (typeof resetScheduleScrollTimer === 'function') {
+                    const sc = document.querySelector('.schedule-content');
+                    if (sc && sc.scrollTop > 0) resetScheduleScrollTimer();
+                }
                 if (filterModeChanged && radarLayers && radarLayers.length > 0) {
                     radarLayers.forEach(layer => layer.redraw());
                 }
@@ -1939,23 +1951,40 @@
             }
         }, {{ ui_refresh | default(300000) }}); 
 
-        // Auto-scroll schedule back to top after 15 seconds of inactivity
-        const scheduleContent = document.querySelector('.schedule-content');
+        // Auto-scroll schedule back to top after configured inactivity (survives silent DOM swaps)
+        const scheduleBox = document.querySelector('.schedule-box');
         let scheduleScrollTimer;
 
         function resetScheduleScrollTimer() {
             clearTimeout(scheduleScrollTimer);
-            const delayMs = (bgConfig.schedule_reset_interval || 15) * 1000;
+            const sc = document.querySelector('.schedule-content');
+            if (!sc || sc.scrollTop <= 0) return;
+            const delayMs = (parseInt(bgConfig.schedule_reset_interval, 10) || 15) * 1000;
             scheduleScrollTimer = setTimeout(() => {
-                scheduleContent.scrollTo({ top: 0, behavior: 'smooth' });
+                const target = document.querySelector('.schedule-content');
+                if (target) target.scrollTo({ top: 0, behavior: 'smooth' });
             }, delayMs);
         }
 
-        if (scheduleContent) {
-            scheduleContent.addEventListener('scroll', resetScheduleScrollTimer);
-            scheduleContent.addEventListener('touchstart', resetScheduleScrollTimer, {passive: true});
-            scheduleContent.addEventListener('mousedown', resetScheduleScrollTimer);
+        if (scheduleBox) {
+            ['scroll', 'touchstart', 'touchmove', 'mousedown', 'wheel'].forEach(evt => {
+                scheduleBox.addEventListener(evt, resetScheduleScrollTimer, { capture: true, passive: true });
+            });
         }
+
+        // Auto-hide mouse cursor in kiosk mode (hidden on boot, re-hides 3s after movement)
+        let cursorHideTimer;
+        function hideCursorLater() {
+            clearTimeout(cursorHideTimer);
+            cursorHideTimer = setTimeout(() => {
+                document.body.classList.add('hide-cursor');
+            }, 3000);
+        }
+        document.body.classList.add('hide-cursor');
+        window.addEventListener('mousemove', () => {
+            document.body.classList.remove('hide-cursor');
+            hideCursorLater();
+        }, { passive: true });
     </script>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
