@@ -1754,14 +1754,21 @@
 
             try {
                 const res = await fetch('/api/upload-bg', { method: 'POST', body: formData });
-                const data = await res.json();
-                if (data.status === 'success') {
-                    statusLabel.style.color = '#34a853';
-                    statusLabel.innerText = "Success!";
-                    loadConfig(); 
-                } else {
+                if (!res.ok) {
                     statusLabel.style.color = '#ea4335';
-                    statusLabel.innerText = "Error uploading.";
+                    statusLabel.innerText = res.status === 413
+                        ? "File too large for port 80 (try :8000 or raise Nginx limit)."
+                        : `Upload error (${res.status}).`;
+                } else {
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        statusLabel.style.color = '#34a853';
+                        statusLabel.innerText = "Success!";
+                        loadConfig(); 
+                    } else {
+                        statusLabel.style.color = '#ea4335';
+                        statusLabel.innerText = data.error || "Error uploading.";
+                    }
                 }
             } catch (e) {
                 statusLabel.style.color = '#ea4335';

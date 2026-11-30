@@ -1112,6 +1112,7 @@ def upload_bg():
             print(f"SUCCESS: File successfully written to disk!")
         except Exception as e:
             print(f"CRITICAL ERROR writing file: {e}")
+            return jsonify({"status": "error", "error": str(e)}), 500
             
         print(f"-----------------------------------\n")
         return jsonify({"status": "success", "filename": filename})
