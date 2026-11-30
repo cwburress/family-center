@@ -1117,6 +1117,34 @@ def upload_bg():
         print(f"-----------------------------------\n")
         return jsonify({"status": "success", "filename": filename})
 
+
+@app.route('/api/delete-bg', methods=['POST'])
+def delete_bg():
+    data = request.get_json(silent=True) or {}
+    raw_name = str(data.get('filename') or '').strip()
+    filename = secure_filename(raw_name)
+    if not filename or filename != raw_name:
+        return jsonify({"status": "error", "error": "Invalid filename"}), 400
+
+    upload_dir = os.path.realpath(app.config['UPLOAD_FOLDER'])
+    target_path = os.path.realpath(os.path.join(upload_dir, filename))
+    if not target_path.startswith(upload_dir + os.sep) or not os.path.isfile(target_path):
+        return jsonify({"status": "error", "error": "File not found"}), 404
+
+    try:
+        os.remove(target_path)
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+    settings = load_bg_settings()
+    selected = [s for s in settings.get("selected", []) if s != filename]
+    if not selected:
+        selected = ["background.jpg"]
+    settings["selected"] = selected
+    save_bg_settings(settings)
+
+    return jsonify({"status": "success", "deleted": filename})
+
 @app.route('/api/activities', methods=['GET', 'POST'])
 def api_activities():
     if request.method == 'POST':

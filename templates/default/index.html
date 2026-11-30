@@ -39,6 +39,29 @@
             cursor: none !important;
         }
 
+        .thumb-wrap {
+            position: relative;
+            display: inline-block;
+        }
+
+        .thumb-del-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 1px solid #ffffff;
+            background: rgba(234, 67, 53, 0.92);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 800;
+            line-height: 18px;
+            text-align: center;
+            cursor: pointer;
+            padding: 0;
+        }
+
         .dashboard-container {
             display: flex;
             flex-direction: column;
@@ -1734,13 +1757,54 @@
 
             bgConfig.available.forEach(filename => {
                 if (filename === 'background.jpg') return;
+                const wrap = document.createElement('div');
+                wrap.className = 'thumb-wrap';
+
                 const img = document.createElement('img');
                 // Append timestamp to prevent the browser from serving a stale thumbnail from memory
                 img.src = '/static/backgrounds/' + filename + '?t=' + Date.now();
                 img.className = 'thumb-item ' + (bgConfig.selected.includes(filename) ? 'selected' : '');
                 img.onclick = () => toggleSelection(filename);
-                container.appendChild(img);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'thumb-del-btn';
+                delBtn.title = 'Delete ' + filename;
+                delBtn.textContent = '×';
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    deleteBackground(filename);
+                };
+
+                wrap.appendChild(img);
+                wrap.appendChild(delBtn);
+                container.appendChild(wrap);
             });
+        }
+
+        async function deleteBackground(filename) {
+            if (!confirm(`Delete background "${filename}"?`)) return;
+            const statusLabel = document.getElementById('upload-status');
+            try {
+                const res = await fetch('/api/delete-bg', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'success') {
+                    statusLabel.style.color = '#34a853';
+                    statusLabel.innerText = "Deleted!";
+                    loadConfig();
+                } else {
+                    statusLabel.style.color = '#ea4335';
+                    statusLabel.innerText = data.error || "Delete failed.";
+                }
+            } catch (e) {
+                statusLabel.style.color = '#ea4335';
+                statusLabel.innerText = "Delete failed.";
+            }
+            setTimeout(() => { statusLabel.innerText = ""; }, 3000);
         }
 
         async function uploadBackground(input) {
