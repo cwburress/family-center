@@ -25,6 +25,7 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 SETTINGS_FILE = os.path.join(BASE_DIR, 'bg_settings.json')
 ACTIVITY_FILE = os.path.join(BASE_DIR, 'activity.json')
 MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
+LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
 os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
@@ -1055,6 +1056,144 @@ def api_sync_basketball():
         })
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+DEFAULT_LAYOUT = [
+    {"id": "clock", "x": 0, "y": 0, "w": 3, "h": 2},
+    {"id": "lunch", "x": 0, "y": 2, "w": 3, "h": 3},
+    {"id": "activity", "x": 0, "y": 5, "w": 3, "h": 2},
+    {"id": "clothing", "x": 0, "y": 7, "w": 3, "h": 2},
+    {"id": "temp", "x": 3, "y": 0, "w": 2, "h": 9},
+    {"id": "today", "x": 5, "y": 0, "w": 4, "h": 9},
+    {"id": "schedule", "x": 9, "y": 0, "w": 3, "h": 9},
+    {"id": "radar", "x": 0, "y": 9, "w": 4, "h": 3},
+    {"id": "forecast", "x": 4, "y": 9, "w": 8, "h": 3},
+]
+
+
+def _sanitize_layout_items(items):
+    if not isinstance(items, list):
+        return DEFAULT_LAYOUT
+    valid_ids = {item["id"] for item in DEFAULT_LAYOUT}
+    cleaned = []
+    for item in items:
+        wid = str(item.get("id") or "")
+        if wid in valid_ids:
+            cleaned.append({
+                "id": wid,
+                "x": max(0, min(11, int(item.get("x", 0)))),
+                "y": max(0, int(item.get("y", 0))),
+                "w": max(1, min(12, int(item.get("w", 3)))),
+                "h": max(1, int(item.get("h", 2))),
+            })
+    return cleaned or DEFAULT_LAYOUT
+
+
+def _load_layout_store():
+    store = {"active": DEFAULT_LAYOUT, "forecast_days": 5, "presets": {}}
+    if os.path.exists(LAYOUT_FILE):
+        try:
+            with open(LAYOUT_FILE, 'r') as f:
+                raw = json.load(f)
+            if isinstance(raw, list):
+                store["active"] = _sanitize_layout_items(raw)
+            elif isinstance(raw, dict):
+                store["active"] = _sanitize_layout_items(raw.get("active"))
+                fd = int(raw.get("forecast_days", 5))
+                store["forecast_days"] = max(1, min(5, fd))
+                if isinstance(raw.get("presets"), dict):
+                    store["presets"] = {
+                        str(k)[:40]: {
+                            "layout": _sanitize_layout_items(v.get("layout") if isinstance(v, dict) else v),
+                            "forecast_days": max(1, min(5, int(v.get("forecast_days", 5)))) if isinstance(v, dict) else 5,
+                        }
+                        for k, v in raw["presets"].items()
+                        if str(k).strip()
+                    }
+        except Exception:
+            pass
+    return store
+
+
+def _save_layout_store(store):
+    with open(LAYOUT_FILE, 'w') as f:
+        json.dump(store, f, indent=2)
+
+
+@app.route('/api/layout', methods=['GET', 'POST', 'DELETE'])
+def api_layout():
+    store = _load_layout_store()
+    if request.method == 'DELETE':
+        store["active"] = DEFAULT_LAYOUT
+        store["forecast_days"] = 5
+        _save_layout_store(store)
+        return jsonify({"status": "success", "layout": store["active"], "forecast_days": 5, "presets": store["presets"]})
+
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        if isinstance(body, list):
+            store["active"] = _sanitize_layout_items(body)
+        else:
+            if "layout" in body:
+                store["active"] = _sanitize_layout_items(body.get("layout"))
+            if "forecast_days" in body:
+                store["forecast_days"] = max(1, min(5, int(body.get("forecast_days", 5))))
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "layout": store["active"],
+            "forecast_days": store["forecast_days"],
+            "presets": store["presets"],
+        })
+
+    return jsonify({
+        "layout": store["active"],
+        "forecast_days": store["forecast_days"],
+        "presets": store["presets"],
+        "default": DEFAULT_LAYOUT,
+    })
+
+
+@app.route('/api/layout/presets', methods=['POST', 'DELETE'])
+def api_layout_presets():
+    store = _load_layout_store()
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()[:40]
+    if not name:
+        return jsonify({"status": "error", "error": "Missing preset name"}), 400
+
+    if request.method == 'DELETE':
+        store["presets"].pop(name, None)
+        _save_layout_store(store)
+        return jsonify({"status": "success", "presets": store["presets"]})
+
+    action = str(body.get("action") or "save")
+    if action == "load":
+        preset = store["presets"].get(name)
+        if not preset:
+            return jsonify({"status": "error", "error": "Preset not found"}), 404
+        store["active"] = _sanitize_layout_items(preset.get("layout"))
+        store["forecast_days"] = max(1, min(5, int(preset.get("forecast_days", 5))))
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "layout": store["active"],
+            "forecast_days": store["forecast_days"],
+            "presets": store["presets"],
+        })
+
+    layout_items = _sanitize_layout_items(body.get("layout", store["active"]))
+    fd = max(1, min(5, int(body.get("forecast_days", store["forecast_days"]))))
+    store["presets"][name] = {"layout": layout_items, "forecast_days": fd}
+    store["active"] = layout_items
+    store["forecast_days"] = fd
+    _save_layout_store(store)
+    return jsonify({
+        "status": "success",
+        "layout": store["active"],
+        "forecast_days": store["forecast_days"],
+        "presets": store["presets"],
+    })
+
 
 @app.route('/api/bg-settings', methods=['GET', 'POST'])
 def bg_settings():

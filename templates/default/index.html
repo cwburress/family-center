@@ -6,6 +6,7 @@
     <title>Family Center</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" />
     <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         /* Pastel & Cream Base Theme with Background Image */
@@ -103,6 +104,92 @@
             transition: opacity 0.2s;
         }
         .config-link:hover { opacity: 1; }
+
+        .layout-link {
+            position: absolute;
+            top: -18px;
+            right: 122px;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            cursor: pointer;
+            z-index: 100;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+        .layout-link:hover { opacity: 1; }
+
+        #layout-toolbar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 14px;
+            margin-bottom: 6px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(10px);
+            color: #ffffff;
+            z-index: 500;
+            flex-wrap: wrap;
+        }
+        body.layout-editing #layout-toolbar { display: flex; }
+        .lt-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .lt-btn, .lt-select {
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.25);
+            background: rgba(255,255,255,0.12);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .lt-select option { background: #0f172a; color: #ffffff; }
+        .lt-btn.primary { background: #1a73e8; border-color: #1a73e8; }
+        .lt-btn.add { background: rgba(52, 168, 83, 0.28); border-color: rgba(52, 168, 83, 0.7); }
+
+        #dashboard-grid { width: 100%; flex: 1; min-height: 0; }
+        .widget-shell { overflow: visible !important; height: 100%; width: 100%; }
+        .widget-shell > .panel { width: 100%; height: 100%; min-height: 0; }
+        .widget-remove-btn {
+            display: none;
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 1px solid #ffffff;
+            background: rgba(234, 67, 53, 0.92);
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 22px;
+            cursor: pointer;
+            z-index: 600;
+            padding: 0;
+        }
+        body.layout-editing .widget-remove-btn { display: block; }
+        body.layout-editing .grid-stack-item-content {
+            outline: 2px dashed rgba(26, 115, 232, 0.85);
+            border-radius: 15px;
+            cursor: move;
+        }
+        body.layout-editing #dashboard-grid {
+            background-image: linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px);
+            background-size: calc(100% / 12) calc(100% / 12);
+        }
+        #widget-forecast .forecast-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            height: 100%;
+        }
+        #widget-forecast { cursor: pointer; }
         
         .thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 15px; max-height: 250px; overflow-y: auto; padding-right: 5px; }
         .thumb-item { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; cursor: pointer; border: 5px solid transparent; transition: border-color 0.2s, transform 0.2s; }
@@ -551,212 +638,286 @@
 </head>
 <body>
     <div class="dashboard-container">
+        <div class="layout-link" onclick="enterLayoutEdit()">LAYOUT</div>
         <div class="config-link" onclick="openConfig()">CONFIG</div>
         <div class="help-link" onclick="document.getElementById('help-modal-overlay').style.display='flex'">HELP</div>
-        
-        <div class="top-section">
-            
-            <div class="col-left">
-                <div class="panel time-box" id="live-clock">12:00<span>PM</span></div>
-                
-                <div class="panel lunch-box">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 15px;">
-                        <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">School Lunch</h3>
-                        <div style="display: flex; gap: 10px; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('lunch-modal-overlay').style.display='flex'">FULL MENU</span>
-                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-lunch-modal-overlay').style.display='flex'">{{ tomorrow_button_label or 'TOMORROW' }}</span>
+
+        <div id="layout-toolbar">
+            <div class="lt-group">
+                <strong style="font-size:0.84rem;">📐 Edit Layout</strong>
+                <label style="font-size:0.78rem;display:flex;align-items:center;gap:5px;">
+                    Forecast Days:
+                    <select id="lt-forecast-days" class="lt-select" onchange="setForecastDays(this.value)">
+                        <option value="1">1 Day</option>
+                        <option value="2">2 Days</option>
+                        <option value="3">3 Days</option>
+                        <option value="4">4 Days</option>
+                        <option value="5" selected>5 Days</option>
+                    </select>
+                </label>
+            </div>
+            <div class="lt-group" id="lt-add-tray"></div>
+            <div class="lt-group">
+                <select id="lt-preset-select" class="lt-select">
+                    <option value="">Saved Layouts...</option>
+                </select>
+                <button type="button" class="lt-btn" onclick="loadSelectedPreset()">Load</button>
+                <button type="button" class="lt-btn" onclick="saveAsPreset()">Save Preset</button>
+                <button type="button" class="lt-btn" onclick="resetDefaultLayout()">↺ Default</button>
+                <button type="button" class="lt-btn" onclick="cancelLayoutEdit()">✕ Cancel</button>
+                <button type="button" class="lt-btn primary" onclick="saveLayoutEdit()">✓ Save &amp; Done</button>
+            </div>
+        </div>
+
+        <div class="grid-stack" id="dashboard-grid">
+            <div class="grid-stack-item" gs-id="clock" gs-x="0" gs-y="0" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="1">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('clock')">×</button>
+                    <div class="panel time-box" id="live-clock">12:00<span>PM</span></div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="lunch" gs-x="0" gs-y="2" gs-w="3" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('lunch')">×</button>
+                    <div class="panel lunch-box" id="widget-lunch">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 15px;">
+                            <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">School Lunch</h3>
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('lunch-modal-overlay').style.display='flex'">FULL MENU</span>
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-lunch-modal-overlay').style.display='flex'">{{ tomorrow_button_label or 'TOMORROW' }}</span>
+                            </div>
+                        </div>
+                        <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">
+                            <ul style="margin: 0; padding-left: 20px; color: #000000; font-weight: 600; line-height: 1.6;">
+                                {% if lunch and lunch.entrees %}
+                                    {% for item in lunch.entrees %}
+                                        <li style="color: #000000; margin-bottom: 3px;">
+                                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.8rem; opacity: 0.65;">📷</span></span>
+                                        </li>
+                                    {% endfor %}
+                                {% else %}
+                                    <li style="color: #000000; font-style: italic;">No menu data for today</li>
+                                {% endif %}
+                            </ul>
                         </div>
                     </div>
-                    <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">
-                        <ul style="margin: 0; padding-left: 20px; color: #000000; font-weight: 600; line-height: 1.6;">
-                            {% if lunch and lunch.entrees %}
-                                {% for item in lunch.entrees %}
-                                    <li style="color: #000000; margin-bottom: 3px;">
-                                        <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.8rem; opacity: 0.65;">📷</span></span>
-                                    </li>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="activity" gs-x="0" gs-y="5" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('activity')">×</button>
+                    <div class="panel activity-box" id="widget-activity">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px;">
+                            <h3 style="margin: 0; color: #000000; font-weight: 700;">School Activity</h3>
+                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-activity-modal-overlay').style.display='flex'">{{ tomorrow_activity_button_label or 'TOMORROW' }}</span>
+                        </div>
+                        <div style="font-size: 1.05rem; color: #000000; line-height: 1.4;">
+                            {% if activity is string %}
+                                <span style="color: #000000; font-weight: 700; {% if activity == 'No School Today!' %}font-style: italic;{% endif %}">{{ activity }}</span>
+                            {% elif activity %}
+                                {% for child, act in activity.items() %}
+                                    <div style="margin-bottom: 4px; color: #000000;"><strong>{{ child }}:</strong> <span style="color: #000000; font-weight: 600;">{{ act }}</span></div>
                                 {% endfor %}
                             {% else %}
-                                <li style="color: #000000; font-style: italic;">No menu data for today</li>
+                                <span style="color: #000000; font-style: italic; font-weight: 600;">No School Today!</span>
                             {% endif %}
-                        </ul>
+                        </div>
                     </div>
                 </div>
-                
-                <div class="panel activity-box">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px;">
-                        <h3 style="margin: 0; color: #000000; font-weight: 700;">School Activity</h3>
-                        <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-activity-modal-overlay').style.display='flex'">{{ tomorrow_activity_button_label or 'TOMORROW' }}</span>
-                    </div>
-                    <div style="font-size: 1.05rem; color: #000000; line-height: 1.4;">
-                        {% if activity is string %}
-                            <span style="color: #000000; font-weight: 700; {% if activity == 'No School Today!' %}font-style: italic;{% endif %}">{{ activity }}</span>
-                        {% elif activity %}
-                            {% for child, act in activity.items() %}
-                                <div style="margin-bottom: 4px; color: #000000;"><strong>{{ child }}:</strong> <span style="color: #000000; font-weight: 600;">{{ act }}</span></div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="clothing" gs-x="0" gs-y="7" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('clothing')">×</button>
+                    <div class="panel clothing-box" id="clothing-panel"{% if not clothing_enabled %} style="display: none;"{% endif %}>
+                        <h3 style="margin-top: 0; margin-bottom: 8px; color: #000000; font-size: 1.25rem; font-weight: 700;">What Do I Wear?</h3>
+                        {% if weather and weather.clothing %}
+                            <ul style="margin: 0; padding-left: 20px; font-size: 1rem; color: #000000; font-weight: 600; line-height: 1.5;">
+                            {% for item in weather.clothing %}
+                                <li style="color: #000000; margin-bottom: 3px;">{{ item }}</li>
                             {% endfor %}
+                            </ul>
                         {% else %}
-                            <span style="color: #000000; font-style: italic; font-weight: 600;">No School Today!</span>
+                            <p style="font-size: 0.95rem; font-style: italic; color: #000000; font-weight: 600; margin: 0;">Data unavailable</p>
                         {% endif %}
                     </div>
-                </div>
-                
-                <div class="panel clothing-box" id="clothing-panel"{% if not clothing_enabled %} style="display: none;"{% endif %}>
-                    <h3 style="margin-top: 0; margin-bottom: 8px; color: #000000; font-size: 1.25rem; font-weight: 700;">What Do I Wear?</h3>
-                    {% if weather and weather.clothing %}
-                        <ul style="margin: 0; padding-left: 20px; font-size: 1rem; color: #000000; font-weight: 600; line-height: 1.5;">
-                        {% for item in weather.clothing %}
-                            <li style="color: #000000; margin-bottom: 3px;">{{ item }}</li>
-                        {% endfor %}
-                        </ul>
-                    {% else %}
-                        <p style="font-size: 0.95rem; font-style: italic; color: #000000; font-weight: 600; margin: 0;">Data unavailable</p>
-                    {% endif %}
                 </div>
             </div>
 
-            <div class="col-temp">
-                <div class="panel" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
-                    <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px;">Right Now</div>
-                    <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
-                        {% if weather and weather.current_temp is not none %}
-                            {{ weather.current_temp }}&deg;
-                        {% else %}
-                            --&deg;
-                        {% endif %}
-                    </div>
-                    {% if weather and weather.feels_like is not none %}
-                        <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 6px; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
-                    {% endif %}
-                    {% if weather and weather.humidity is not none %}
-                        <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 4px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
-                    {% endif %}
-                </div>
-            </div>
-            
-            <div class="panel" style="padding: 0; display: flex; flex-direction: column; min-height: 0;">
-                <div class="panel-header">
-                    {% if events and events.today_display %}
-                        {{ events.today_display.month }} {{ events.today_display.day | int }} &mdash; {{ events.today_display.weekday | upper }}
-                    {% else %}
-                        TODAY
-                    {% endif %}
-                </div>
-                <div style="padding: 20px; flex-grow: 1; overflow-y: auto;">
-                    {% if events and events.today %}
-                        <div style="display: flex; flex-direction: column; gap: 14px;">
-                        {% for e in events.today %}
-                            <div style="background: rgba(255, 255, 255, var(--panel-bg-opacity, 0.35)); border-radius: 14px; padding: 16px 20px; box-shadow: 0 3px 10px rgba(0,0,0,0.04); border: 1px solid rgba(255, 255, 255, 0.8); cursor: pointer; transition: transform 0.1s ease; {% if e.time_str == 'All day' %}background-color: rgba(232, 240, 254, var(--panel-bg-opacity, 0.35)); border-left: 5px solid #1a73e8;{% else %}border-left: 5px solid #34a853;{% endif %}" onmousedown="this.style.transform='scale(0.98)'" onmouseup="this.style.transform='scale(1)'" onclick="openEventModal(this)" data-summary="{{ e.summary | e }}" data-start="{{ e.time_str }}" data-end="{{ e.end_time_str }}" data-loc="{{ e.location | e }}" data-desc="{{ e.description | e }}">
-                                <div style="color: #1a73e8; font-weight: 700; font-size: 1.15rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #1a73e8;"></span>
-                                    {{ e.time_str }}{% if e.end_time_str %} - {{ e.end_time_str }}{% endif %}
-                                </div>
-                                <div style="color: #000000; font-weight: 700; font-size: 1.45rem; line-height: 1.3;">{{ e.summary }}</div>
-                                {% if e.location %}
-                                <div style="color: #000000; font-size: 1.05rem; margin-top: 6px; font-weight: 500;">📍 {{ e.location }}</div>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
+            <div class="grid-stack-item" gs-id="temp" gs-x="3" gs-y="0" gs-w="2" gs-h="9" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('temp')">×</button>
+                    <div class="panel" id="widget-temp" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
+                        <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px;">Right Now</div>
+                        <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
+                            {% if weather and weather.current_temp is not none %}
+                                {{ weather.current_temp }}&deg;
+                            {% else %}
+                                --&deg;
+                            {% endif %}
                         </div>
-                    {% elif events and events.today_display %}
-                        <div style="color: #70757a; font-size: 1.2rem; font-style: italic; text-align: center; padding: 40px 0;">No events scheduled today</div>
-                    {% else %}
-                        <div style="color: #9aa0a6; font-size: 1.1rem; text-align: center;">Error loading today's events</div>
-                    {% endif %}
+                        {% if weather and weather.feels_like is not none %}
+                            <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 6px; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
+                        {% endif %}
+                        {% if weather and weather.humidity is not none %}
+                            <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 4px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
-            <div class="panel schedule-box" style="padding: 0;">
-                <div class="panel-header">Schedule</div>
-                <div class="schedule-content">
-                    {% if events and events.future %}
-                        {% for date_str, day_events in events.future | groupby('full_date') %}
-                            {% set first = day_events[0] %}
-                            <div class="day-card">
-                                <div class="date-col {% if first.is_today %}today{% endif %}">
-                                    <div class="schedule-date-square">
-                                        <div class="sched-month">{{ first.month_str }}</div>
-                                        <div class="sched-day">{{ first.day_num }}</div>
-                                    </div>
-                                    <div class="sched-weekday">{{ first.day_name_full }}</div>
-                                </div>
-                                <div class="events-stack">
-                                    {% for event in day_events %}
-                                        <div class="event-row {% if event.time_str == 'All day' %}event-row-all-day{% endif %}" onclick="openEventModal(this)" data-summary="{{ event.summary | e }}" data-start="{{ event.time_str }}" data-end="{{ event.end_time_str }}" data-loc="{{ event.location | e }}" data-desc="{{ event.description | e }}">
-                                            <div class="time-col">
-                                                <div><span class="dot"></span>{{ event.time_str }}</div>
-                                                {% if event.end_time_str %}<div style="margin-left: 14px; font-size: 0.75rem; color: #9aa0a6;">to {{ event.end_time_str }}</div>{% endif %}
-                                            </div>
-                                            <div class="event-col">{{ event.summary }}</div>
+            <div class="grid-stack-item" gs-id="today" gs-x="5" gs-y="0" gs-w="4" gs-h="9" gs-min-w="3" gs-min-h="3">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('today')">×</button>
+                    <div class="panel" id="widget-today" style="padding: 0; display: flex; flex-direction: column; min-height: 0;">
+                        <div class="panel-header">
+                            {% if events and events.today_display %}
+                                {{ events.today_display.month }} {{ events.today_display.day | int }} &mdash; {{ events.today_display.weekday | upper }}
+                            {% else %}
+                                TODAY
+                            {% endif %}
+                        </div>
+                        <div style="padding: 20px; flex-grow: 1; overflow-y: auto;">
+                            {% if events and events.today %}
+                                <div style="display: flex; flex-direction: column; gap: 14px;">
+                                {% for e in events.today %}
+                                    <div style="background: rgba(255, 255, 255, var(--panel-bg-opacity, 0.35)); border-radius: 14px; padding: 16px 20px; box-shadow: 0 3px 10px rgba(0,0,0,0.04); border: 1px solid rgba(255, 255, 255, 0.8); cursor: pointer; transition: transform 0.1s ease; {% if e.time_str == 'All day' %}background-color: rgba(232, 240, 254, var(--panel-bg-opacity, 0.35)); border-left: 5px solid #1a73e8;{% else %}border-left: 5px solid #34a853;{% endif %}" onmousedown="this.style.transform='scale(0.98)'" onmouseup="this.style.transform='scale(1)'" onclick="openEventModal(this)" data-summary="{{ e.summary | e }}" data-start="{{ e.time_str }}" data-end="{{ e.end_time_str }}" data-loc="{{ e.location | e }}" data-desc="{{ e.description | e }}">
+                                        <div style="color: #1a73e8; font-weight: 700; font-size: 1.15rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+                                            <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #1a73e8;"></span>
+                                            {{ e.time_str }}{% if e.end_time_str %} - {{ e.end_time_str }}{% endif %}
                                         </div>
-                                    {% endfor %}
+                                        <div style="color: #000000; font-weight: 700; font-size: 1.45rem; line-height: 1.3;">{{ e.summary }}</div>
+                                        {% if e.location %}
+                                        <div style="color: #000000; font-size: 1.05rem; margin-top: 6px; font-weight: 500;">📍 {{ e.location }}</div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
                                 </div>
-                            </div>
-                        {% endfor %}
-                    {% else %}
-                        <div style="text-align:center; padding: 20px; color: #70757a;">No upcoming events found.</div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <div id="bottom-section" class="bottom-section {% if weather and weather.show_radar and (radar_enabled is not defined or radar_enabled) %}bottom-with-radar{% else %}bottom-full-width{% endif %}">
-            
-            <div id="radar-panel" class="panel radar-box" style="{% if not (weather and weather.show_radar and (radar_enabled is not defined or radar_enabled)) %}display: none;{% endif %} position: relative;">
-                <div id="radar-container" style="height: 100%; width: 100%; z-index: 1;"></div>
-                <div id="radar-timestamp" style="position: absolute; bottom: 12px; right: 12px; z-index: 1000; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px); color: #ffffff; padding: 5px 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.25); pointer-events: none; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
-            </div>
-
-            <div class="panel forecast-wrapper">
-                
-                <div class="forecast-grid">
-                    {% if weather and weather.daily %}
-                        {% for day in weather.daily %}
-                        <div class="day-column">
-                            <div style="position: absolute; top: 25px; left: 20px;">
-                                <strong style="text-transform: uppercase; font-size: 1.3rem; letter-spacing: 1px;">{{ day.name }}</strong>
-                            </div>
-                            
-                            {% set forecast = day.short_forecast | lower %}
-                            <div style="position: absolute; top: 10px; right: 25px; font-size: clamp(2.25rem, 3.4vw, 4.1rem); line-height: 1; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">
-                                {% if day.rain_chance|int >= 40 and ('storm' in forecast or 'thunder' in forecast) %}⛈️
-                                {% elif day.rain_chance|int >= 30 %}🌧️
-                                {% elif 'cloud' in forecast or 'overcast' in forecast %}☁️
-                                {% elif 'partly' in forecast %}⛅
-                                {% else %}☀️{% endif %}
-                            </div>
-
-                            <div class="temp-block">
-                                <div class="temp-high-group">
-                                    <span class="temp-label-high">High</span>
-                                    <span class="temp-number">{{ day.high }}&deg;</span>
-                                </div>
-                                <span class="temp-slash">/</span>
-                                <div class="temp-low-group">
-                                    <span class="temp-number">{{ day.low }}&deg;</span>
-                                    <span class="temp-label-low">Low</span>
-                                </div>
-                            </div>
-                            <div style="font-weight: bold; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; gap: 14px;">
-                                <div style="display: flex; align-items: center; gap: 4px;">
-                                    <span style="font-size: 1.3rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">🌧️</span>
-                                    <span style="color: #1a73e8;">{{ day.rain_chance }}%</span>
-                                </div>
-                                {% if day.humidity is not none %}
-                                <div style="display: flex; align-items: center; gap: 4px;">
-                                    <span style="font-size: 1.2rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">💧</span>
-                                    <span style="color: #0b57d0;">{{ day.humidity }}%</span>
-                                </div>
-                                {% endif %}
-                            </div>
+                            {% elif events and events.today_display %}
+                                <div style="color: #70757a; font-size: 1.2rem; font-style: italic; text-align: center; padding: 40px 0;">No events scheduled today</div>
+                            {% else %}
+                                <div style="color: #9aa0a6; font-size: 1.1rem; text-align: center;">Error loading today's events</div>
+                            {% endif %}
                         </div>
-                        {% endfor %}
-                    {% else %}
-                        <div style="grid-column: 1 / -1; text-align: center; color: #70757a;">Weather data temporarily unavailable</div>
-                    {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="schedule" gs-x="9" gs-y="0" gs-w="3" gs-h="9" gs-min-w="2" gs-min-h="3">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('schedule')">×</button>
+                    <div class="panel schedule-box" id="widget-schedule" style="padding: 0;">
+                        <div class="panel-header">Schedule</div>
+                        <div class="schedule-content">
+                            {% if events and events.future %}
+                                {% for date_str, day_events in events.future | groupby('full_date') %}
+                                    {% set first = day_events[0] %}
+                                    <div class="day-card">
+                                        <div class="date-col {% if first.is_today %}today{% endif %}">
+                                            <div class="schedule-date-square">
+                                                <div class="sched-month">{{ first.month_str }}</div>
+                                                <div class="sched-day">{{ first.day_num }}</div>
+                                            </div>
+                                            <div class="sched-weekday">{{ first.day_name_full }}</div>
+                                        </div>
+                                        <div class="events-stack">
+                                            {% for event in day_events %}
+                                                <div class="event-row {% if event.time_str == 'All day' %}event-row-all-day{% endif %}" onclick="openEventModal(this)" data-summary="{{ event.summary | e }}" data-start="{{ event.time_str }}" data-end="{{ event.end_time_str }}" data-loc="{{ event.location | e }}" data-desc="{{ event.description | e }}">
+                                                    <div class="time-col">
+                                                        <div><span class="dot"></span>{{ event.time_str }}</div>
+                                                        {% if event.end_time_str %}<div style="margin-left: 14px; font-size: 0.75rem; color: #9aa0a6;">to {{ event.end_time_str }}</div>{% endif %}
+                                                    </div>
+                                                    <div class="event-col">{{ event.summary }}</div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                <div style="text-align:center; padding: 20px; color: #70757a;">No upcoming events found.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="radar" gs-x="0" gs-y="9" gs-w="4" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('radar')">×</button>
+                    <div id="radar-panel" class="panel radar-box" style="{% if not (weather and weather.show_radar and (radar_enabled is not defined or radar_enabled)) %}display: none;{% endif %} position: relative;">
+                        <div id="radar-container" style="height: 100%; width: 100%; z-index: 1;"></div>
+                        <div id="radar-timestamp" style="position: absolute; bottom: 12px; right: 12px; z-index: 1000; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px); color: #ffffff; padding: 5px 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.25); pointer-events: none; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="forecast" gs-x="4" gs-y="9" gs-w="8" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('forecast')">×</button>
+                    <div class="panel forecast-wrapper" id="widget-forecast" onclick="openForecastModal()">
+                        <div class="forecast-grid">
+                            {% if weather and weather.daily %}
+                                {% for day in weather.daily %}
+                                <div class="day-column">
+                                    <div style="position: absolute; top: 25px; left: 20px;">
+                                        <strong style="text-transform: uppercase; font-size: 1.3rem; letter-spacing: 1px;">{{ day.name }}</strong>
+                                    </div>
+                                    
+                                    {% set forecast = day.short_forecast | lower %}
+                                    <div style="position: absolute; top: 10px; right: 25px; font-size: clamp(2.25rem, 3.4vw, 4.1rem); line-height: 1; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">
+                                        {% if day.rain_chance|int >= 40 and ('storm' in forecast or 'thunder' in forecast) %}⛈️
+                                        {% elif day.rain_chance|int >= 30 %}🌧️
+                                        {% elif 'cloud' in forecast or 'overcast' in forecast %}☁️
+                                        {% elif 'partly' in forecast %}⛅
+                                        {% else %}☀️{% endif %}
+                                    </div>
+
+                                    <div class="temp-block">
+                                        <div class="temp-high-group">
+                                            <span class="temp-label-high">High</span>
+                                            <span class="temp-number">{{ day.high }}&deg;</span>
+                                        </div>
+                                        <span class="temp-slash">/</span>
+                                        <div class="temp-low-group">
+                                            <span class="temp-number">{{ day.low }}&deg;</span>
+                                            <span class="temp-label-low">Low</span>
+                                        </div>
+                                    </div>
+                                    <div style="font-weight: bold; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; gap: 14px;">
+                                        <div style="display: flex; align-items: center; gap: 4px;">
+                                            <span style="font-size: 1.3rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">🌧️</span>
+                                            <span style="color: #1a73e8;">{{ day.rain_chance }}%</span>
+                                        </div>
+                                        {% if day.humidity is not none %}
+                                        <div style="display: flex; align-items: center; gap: 4px;">
+                                            <span style="font-size: 1.2rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">💧</span>
+                                            <span style="color: #0b57d0;">{{ day.humidity }}%</span>
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div style="grid-column: 1 / -1; text-align: center; color: #70757a;">Weather data temporarily unavailable</div>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
+    </div>
+
+    <div id="forecast-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 1100px; width: 92%; padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 18px;">
+                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">5-Day Forecast</h2>
+                <button onclick="document.getElementById('forecast-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
+            </div>
+            <div id="forecast-modal-grid" class="forecast-grid" style="min-height: 240px;"></div>
+        </div>
     </div>
 
     <div id="lunch-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
@@ -1983,18 +2144,20 @@
                         const parser = new DOMParser();
                         const doc = parser.parseFromString(html, 'text/html');
                         
-                        // Targeted DOM swaps
-                        document.querySelector('.lunch-box').innerHTML = doc.querySelector('.lunch-box').innerHTML;
-                        document.querySelector('.activity-box').innerHTML = doc.querySelector('.activity-box').innerHTML;
-                        document.querySelector('.clothing-box').innerHTML = doc.querySelector('.clothing-box').innerHTML;
-                        document.querySelector('.col-temp .panel').innerHTML = doc.querySelector('.col-temp .panel').innerHTML;
-                        
-                        const todayPanel = document.querySelector('.top-section > .panel:not(.schedule-box)');
-                        const newTodayPanel = doc.querySelector('.top-section > .panel:not(.schedule-box)');
-                        if (todayPanel && newTodayPanel) todayPanel.innerHTML = newTodayPanel.innerHTML;
-                        
-                        document.querySelector('.schedule-box').innerHTML = doc.querySelector('.schedule-box').innerHTML;
-                        document.querySelector('.forecast-grid').innerHTML = doc.querySelector('.forecast-grid').innerHTML;
+                        // Targeted DOM swaps inside modular widgets (preserves GridStack layout)
+                        const swapById = (id) => {
+                            const curEl = document.getElementById(id);
+                            const newEl = doc.getElementById(id);
+                            if (curEl && newEl) curEl.innerHTML = newEl.innerHTML;
+                        };
+                        swapById('widget-lunch');
+                        swapById('widget-activity');
+                        swapById('clothing-panel');
+                        swapById('widget-temp');
+                        swapById('widget-today');
+                        swapById('widget-schedule');
+                        swapById('widget-forecast');
+                        if (typeof applyForecastDays === 'function') applyForecastDays(currentForecastDays);
                         document.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML = doc.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML;
                         const tomModal = document.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
                         const newTomModal = doc.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
@@ -2004,10 +2167,10 @@
                         if (tomActModal && newTomActModal) tomActModal.innerHTML = newTomActModal.innerHTML;
 
                         // Check if radar status needs to toggle
-                        const oldBottom = document.getElementById('bottom-section');
-                        const newBottom = doc.getElementById('bottom-section');
-                        const currentlyHasRadar = oldBottom.classList.contains('bottom-with-radar');
-                        const newBackendHasRadar = newBottom.classList.contains('bottom-with-radar');
+                        const radarEl = document.getElementById('radar-panel');
+                        const newRadarEl = doc.getElementById('radar-panel');
+                        const currentlyHasRadar = radarEl && radarEl.style.display !== 'none';
+                        const newBackendHasRadar = newRadarEl && newRadarEl.style.display !== 'none';
                         const newHasRadar = (bgConfig.enable_radar !== false) && newBackendHasRadar;
                         
                         if (currentlyHasRadar !== newHasRadar) {
@@ -2347,24 +2510,19 @@
         }
 
         function toggleRadarView(show) {
-            const bottomSection = document.getElementById('bottom-section');
             const radarPanel = document.getElementById('radar-panel');
+            if (!radarPanel) return;
 
             const shouldShow = show && (bgConfig.enable_radar !== false);
 
             if (shouldShow) {
-                bottomSection.classList.remove('bottom-full-width');
-                bottomSection.classList.add('bottom-with-radar');
                 radarPanel.style.display = 'block';
-
                 if (!mapInitialized) {
                     initRadar();
                 } else {
-                    setTimeout(() => { map.invalidateSize(); }, 100);
+                    setTimeout(() => { if (map) map.invalidateSize(); }, 100);
                 }
             } else {
-                bottomSection.classList.remove('bottom-with-radar');
-                bottomSection.classList.add('bottom-full-width');
                 radarPanel.style.display = 'none';
             }
         }
@@ -2541,6 +2699,248 @@
         } else {
             toggleRadarView(false);
         }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
+    <script>
+        const WIDGET_LABELS = {
+            clock: "Live Clock",
+            lunch: "School Lunch",
+            activity: "School Activity",
+            clothing: "What Do I Wear?",
+            temp: "Right Now (Temp)",
+            today: "Today's Events",
+            schedule: "Schedule",
+            radar: "Weather Radar",
+            forecast: "5-Day Forecast"
+        };
+
+        const widgetTemplates = {};
+        document.querySelectorAll('#dashboard-grid > .grid-stack-item').forEach(el => {
+            widgetTemplates[el.getAttribute('gs-id')] = el;
+        });
+
+        const grid = GridStack.init({
+            column: 12,
+            margin: 8,
+            float: true,
+            animate: true,
+            cellHeight: Math.max(40, Math.floor((window.innerHeight - 48) / 12)),
+            resizable: { handles: 'se, sw, ne, nw' }
+        }, '#dashboard-grid');
+
+        grid.disable();
+
+        grid.on('change resizestop dragstop', () => {
+            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+        });
+
+        window.addEventListener('resize', () => {
+            grid.cellHeight(Math.max(40, Math.floor((window.innerHeight - 48) / 12)));
+            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+        });
+
+        let savedLayoutCache = null;
+        let currentForecastDays = 5;
+        let savedForecastDays = 5;
+        let savedPresetsCache = {};
+
+        function applyForecastDays(days) {
+            currentForecastDays = Math.max(1, Math.min(5, parseInt(days, 10) || 5));
+            const sel = document.getElementById('lt-forecast-days');
+            if (sel) sel.value = String(currentForecastDays);
+            const cols = document.querySelectorAll('#widget-forecast .day-column');
+            cols.forEach((col, idx) => {
+                col.style.display = idx < currentForecastDays ? 'flex' : 'none';
+            });
+        }
+
+        function setForecastDays(days) {
+            applyForecastDays(days);
+        }
+
+        function openForecastModal() {
+            if (document.body.classList.contains('layout-editing')) return;
+            const modalGrid = document.getElementById('forecast-modal-grid');
+            const srcGrid = document.querySelector('#widget-forecast .forecast-grid');
+            if (!modalGrid || !srcGrid) return;
+            modalGrid.innerHTML = srcGrid.innerHTML;
+            modalGrid.querySelectorAll('.day-column').forEach(c => { c.style.display = 'flex'; });
+            document.getElementById('forecast-modal-overlay').style.display = 'flex';
+        }
+
+        function renderPresetsDropdown(presets) {
+            savedPresetsCache = presets || {};
+            const sel = document.getElementById('lt-preset-select');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">Saved Layouts...</option>';
+            Object.keys(savedPresetsCache).sort().forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                sel.appendChild(opt);
+            });
+        }
+
+        function applyLayoutData(layoutArr) {
+            if (!Array.isArray(layoutArr) || layoutArr.length === 0) return;
+            const wantedIds = new Set(layoutArr.map(i => i.id));
+            grid.batchUpdate();
+            Object.keys(widgetTemplates).forEach(id => {
+                const el = widgetTemplates[id];
+                const inGrid = el.parentElement === grid.el;
+                if (wantedIds.has(id)) {
+                    const spec = layoutArr.find(i => i.id === id);
+                    if (!inGrid) {
+                        grid.el.appendChild(el);
+                        grid.makeWidget(el);
+                    }
+                    grid.update(el, { x: spec.x, y: spec.y, w: spec.w, h: spec.h });
+                } else if (inGrid) {
+                    grid.removeWidget(el, false);
+                }
+            });
+            grid.batchUpdate(false);
+            renderAddTray();
+            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+        }
+
+        async function loadLayout() {
+            try {
+                const res = await fetch('/api/layout', { cache: 'no-store' });
+                const data = await res.json();
+                if (data.layout) {
+                    savedLayoutCache = data.layout;
+                    savedForecastDays = data.forecast_days || 5;
+                    applyLayoutData(data.layout);
+                    applyForecastDays(savedForecastDays);
+                    renderPresetsDropdown(data.presets);
+                }
+            } catch (e) { console.error("Failed to load layout", e); }
+        }
+
+        function renderAddTray() {
+            const tray = document.getElementById('lt-add-tray');
+            if (!tray) return;
+            const activeIds = new Set(grid.getGridItems().map(el => el.getAttribute('gs-id')));
+            const missing = Object.keys(WIDGET_LABELS).filter(id => !activeIds.has(id));
+            tray.innerHTML = '';
+            missing.forEach(id => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'lt-btn add';
+                btn.textContent = `+ ${WIDGET_LABELS[id]}`;
+                btn.onclick = () => addWidget(id);
+                tray.appendChild(btn);
+            });
+        }
+
+        function removeWidget(id) {
+            const el = widgetTemplates[id];
+            if (!el) return;
+            grid.removeWidget(el, false);
+            renderAddTray();
+        }
+
+        function addWidget(id) {
+            const el = widgetTemplates[id];
+            if (!el) return;
+            grid.el.appendChild(el);
+            grid.makeWidget(el);
+            grid.update(el, { w: 3, h: 3 });
+            renderAddTray();
+            if (id === 'radar') setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+        }
+
+        function enterLayoutEdit() {
+            document.body.classList.add('layout-editing');
+            grid.enable();
+            renderAddTray();
+        }
+
+        function cancelLayoutEdit() {
+            document.body.classList.remove('layout-editing');
+            grid.disable();
+            if (savedLayoutCache) applyLayoutData(savedLayoutCache);
+            applyForecastDays(savedForecastDays);
+        }
+
+        function currentGridItems() {
+            return grid.getGridItems().map(el => {
+                const n = el.gridstackNode;
+                return { id: el.getAttribute('gs-id'), x: n.x, y: n.y, w: n.w, h: n.h };
+            });
+        }
+
+        async function saveLayoutEdit() {
+            try {
+                const res = await fetch('/api/layout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ layout: currentGridItems(), forecast_days: currentForecastDays })
+                });
+                const data = await res.json();
+                if (data.layout) {
+                    savedLayoutCache = data.layout;
+                    savedForecastDays = data.forecast_days || currentForecastDays;
+                    renderPresetsDropdown(data.presets);
+                }
+            } catch (e) { console.error("Failed to save layout", e); }
+            document.body.classList.remove('layout-editing');
+            grid.disable();
+        }
+
+        async function saveAsPreset() {
+            const name = (window.prompt("Name this saved layout (e.g. Main, Game Day):") || "").trim();
+            if (!name) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, action: 'save', layout: currentGridItems(), forecast_days: currentForecastDays })
+                });
+                const data = await res.json();
+                if (data.layout) {
+                    savedLayoutCache = data.layout;
+                    savedForecastDays = data.forecast_days || currentForecastDays;
+                    renderPresetsDropdown(data.presets);
+                    document.getElementById('lt-preset-select').value = name;
+                }
+            } catch (e) { console.error("Failed to save preset", e); }
+        }
+
+        async function loadSelectedPreset() {
+            const name = document.getElementById('lt-preset-select').value;
+            if (!name) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, action: 'load' })
+                });
+                const data = await res.json();
+                if (data.layout) {
+                    savedLayoutCache = data.layout;
+                    savedForecastDays = data.forecast_days || 5;
+                    applyLayoutData(data.layout);
+                    applyForecastDays(savedForecastDays);
+                }
+            } catch (e) { console.error("Failed to load preset", e); }
+        }
+
+        async function resetDefaultLayout() {
+            try {
+                const res = await fetch('/api/layout', { method: 'DELETE' });
+                const data = await res.json();
+                if (data.layout) {
+                    savedLayoutCache = data.layout;
+                    savedForecastDays = data.forecast_days || 5;
+                    applyLayoutData(data.layout);
+                    applyForecastDays(savedForecastDays);
+                }
+            } catch (e) { console.error("Failed to reset layout", e); }
+        }
+
+        loadLayout();
     </script>
 </body>
 </html>
