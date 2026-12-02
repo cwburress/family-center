@@ -123,20 +123,27 @@
 
         #layout-toolbar {
             display: none;
+            position: fixed;
+            top: 8px;
+            left: 20px;
+            right: 20px;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
             padding: 8px 14px;
-            margin-bottom: 6px;
             border-radius: 12px;
-            background: rgba(15, 23, 42, 0.9);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            backdrop-filter: blur(10px);
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
             color: #ffffff;
-            z-index: 500;
+            z-index: 2000;
             flex-wrap: wrap;
         }
         body.layout-editing #layout-toolbar { display: flex; }
+        body.layout-editing .layout-link,
+        body.layout-editing .config-link,
+        body.layout-editing .help-link { display: none; }
         .lt-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
         .lt-btn, .lt-select {
             padding: 5px 10px;
