@@ -40,7 +40,9 @@ LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
 ENTREE_IMG_SAMPLE_FILE = os.path.join(BASE_DIR, 'entree_images.sample.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
+ENTREE_CUSTOM_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees_custom')
 os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
+os.makedirs(ENTREE_CUSTOM_IMG_FOLDER, exist_ok=True)
 SCREENSAVER_CACHE_DIR = os.path.join(BASE_DIR, 'static', 'screensaver_cache')
 os.makedirs(SCREENSAVER_CACHE_DIR, exist_ok=True)
 SCREENSAVER_MANIFEST_FILE = os.path.join(BASE_DIR, 'screensaver_manifest.json')
@@ -1877,17 +1879,23 @@ def api_upload_entree_photo():
         if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
             ext = 'jpg'
         filename = f"{slugify_entree(entree_name)}.{ext}"
-        filepath = os.path.join(ENTREE_IMG_FOLDER, filename)
+        filepath = os.path.join(ENTREE_CUSTOM_IMG_FOLDER, filename)
         file.save(filepath)
 
-        mapping = load_entree_images()
-        mapping[entree_name] = f"/static/entrees/{filename}"
+        mapping = {}
+        if os.path.exists(ENTREE_IMG_FILE):
+            try:
+                with open(ENTREE_IMG_FILE, 'r') as f:
+                    mapping = json.load(f)
+            except Exception:
+                mapping = {}
+        mapping[entree_name] = f"/static/entrees_custom/{filename}"
         save_entree_images(mapping)
 
         return jsonify({
             "status": "success",
             "entree_name": entree_name,
-            "url": f"/static/entrees/{filename}"
+            "url": f"/static/entrees_custom/{filename}"
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
