@@ -139,8 +139,17 @@
             color: #ffffff;
             z-index: 2000;
             flex-wrap: wrap;
+            transform: translateY(-130%);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.2s ease, opacity 0.2s ease;
         }
         body.layout-editing #layout-toolbar { display: flex; }
+        body.layout-editing.toolbar-visible #layout-toolbar {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
         body.layout-editing .layout-link,
         body.layout-editing .config-link,
         body.layout-editing .help-link { display: none; }
@@ -2867,14 +2876,42 @@
             if (id === 'radar') setTimeout(() => { if (map) map.invalidateSize(); }, 150);
         }
 
+        let toolbarHideTimer;
+        function showEditToolbarTemporarily(ms = 2000) {
+            document.body.classList.add('toolbar-visible');
+            clearTimeout(toolbarHideTimer);
+            toolbarHideTimer = setTimeout(() => {
+                const tb = document.getElementById('layout-toolbar');
+                if (tb && !tb.matches(':hover')) {
+                    document.body.classList.remove('toolbar-visible');
+                }
+            }, ms);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            if (!document.body.classList.contains('layout-editing')) return;
+            const tb = document.getElementById('layout-toolbar');
+            if (e.clientY <= 16 || (tb && tb.contains(e.target))) {
+                document.body.classList.add('toolbar-visible');
+                clearTimeout(toolbarHideTimer);
+            } else if (document.body.classList.contains('toolbar-visible')) {
+                clearTimeout(toolbarHideTimer);
+                toolbarHideTimer = setTimeout(() => {
+                    document.body.classList.remove('toolbar-visible');
+                }, 500);
+            }
+        }, { passive: true });
+
         function enterLayoutEdit() {
             document.body.classList.add('layout-editing');
             grid.enable();
             renderAddTray();
+            showEditToolbarTemporarily(2000);
         }
 
         function cancelLayoutEdit() {
-            document.body.classList.remove('layout-editing');
+            clearTimeout(toolbarHideTimer);
+            document.body.classList.remove('layout-editing', 'toolbar-visible');
             grid.disable();
             if (savedLayoutCache) applyLayoutData(savedLayoutCache);
             applyForecastDays(savedForecastDays);
@@ -2901,7 +2938,8 @@
                     renderPresetsDropdown(data.presets);
                 }
             } catch (e) { console.error("Failed to save layout", e); }
-            document.body.classList.remove('layout-editing');
+            clearTimeout(toolbarHideTimer);
+            document.body.classList.remove('layout-editing', 'toolbar-visible');
             grid.disable();
         }
 
