@@ -200,6 +200,62 @@
                               linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px);
             background-size: calc(100% / 12) calc(100% / 12);
         }
+        body.layout-editing,
+        body.layout-editing .dashboard-container {
+            overflow-y: auto !important;
+            height: auto !important;
+            min-height: 100vh;
+        }
+        #offscreen-tabs {
+            display: none;
+            position: fixed;
+            bottom: 14px;
+            right: 16px;
+            z-index: 2600;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(245, 158, 11, 0.65);
+            border-radius: 12px;
+            padding: 6px 10px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        body.layout-editing #offscreen-tabs.has-items { display: flex; }
+        .offscreen-tab-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(245, 158, 11, 0.24);
+            border: 1px solid rgba(245, 158, 11, 0.8);
+            color: #fde68a;
+            border-radius: 8px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .offscreen-tab-pull {
+            background: rgba(255, 255, 255, 0.16);
+            border: none;
+            color: #ffffff;
+            border-radius: 5px;
+            padding: 1px 6px;
+            cursor: pointer;
+            font-weight: 800;
+            font-size: 0.78rem;
+        }
+        @keyframes widgetLocatePulse {
+            0%, 100% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            50% { outline: 4px solid #fbbf24; box-shadow: 0 0 24px 6px rgba(245, 158, 11, 0.65); }
+        }
+        .widget-locate-pulse .grid-stack-item-content {
+            animation: widgetLocatePulse 0.6s ease-in-out 3;
+        }
         #widget-forecast .forecast-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -747,6 +803,7 @@
                 <button type="button" class="lt-btn primary" onclick="saveLayoutEdit()">✓ Save &amp; Done</button>
             </div>
         </div>
+        <div id="offscreen-tabs"></div>
 
         <div class="grid-stack" id="dashboard-grid">
             <div class="grid-stack-item" gs-id="clock" gs-x="0" gs-y="0" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="1">
@@ -2929,10 +2986,12 @@
 
         grid.on('change resize resizestop dragstop', () => {
             fitForecastDays();
+            if (typeof renderOffscreenTabs === 'function') renderOffscreenTabs();
             setTimeout(() => {
                 if (map) map.invalidateSize();
                 fitForecastDays();
                 fitTempLayout();
+                if (typeof renderOffscreenTabs === 'function') renderOffscreenTabs();
             }, 100);
         });
 
@@ -3037,6 +3096,61 @@
             } catch (e) { console.error("Failed to load layout", e); }
         }
 
+        function renderOffscreenTabs() {
+            const bar = document.getElementById('offscreen-tabs');
+            if (!bar) return;
+            const offscreen = [];
+            grid.getGridItems().forEach(el => {
+                const y = parseInt(el.getAttribute('gs-y') || '0', 10);
+                const h = parseInt(el.getAttribute('gs-h') || '0', 10);
+                if (y + h > 12) {
+                    offscreen.push(el);
+                }
+            });
+            bar.innerHTML = '';
+            bar.classList.toggle('has-items', offscreen.length > 0);
+            if (offscreen.length === 0) return;
+
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = 'Off-Screen:';
+            labelSpan.style.color = '#fbbf24';
+            bar.appendChild(labelSpan);
+
+            offscreen.forEach(el => {
+                const id = el.getAttribute('gs-id') || '';
+                const name = WIDGET_LABELS[id] || id;
+                const pill = document.createElement('div');
+                pill.className = 'offscreen-tab-pill';
+                pill.title = `Scroll to ${name}`;
+
+                const goBtn = document.createElement('span');
+                goBtn.textContent = `⬇ ${name}`;
+                goBtn.onclick = () => {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.classList.remove('widget-locate-pulse');
+                    void el.offsetWidth;
+                    el.classList.add('widget-locate-pulse');
+                    setTimeout(() => el.classList.remove('widget-locate-pulse'), 1900);
+                };
+
+                const pullBtn = document.createElement('button');
+                pullBtn.type = 'button';
+                pullBtn.className = 'offscreen-tab-pull';
+                pullBtn.textContent = '↑';
+                pullBtn.title = `Move ${name} back on-screen`;
+                pullBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    grid.update(el, { y: 0 });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    renderOffscreenTabs();
+                };
+
+                pill.appendChild(goBtn);
+                pill.appendChild(pullBtn);
+                bar.appendChild(pill);
+            });
+        }
+
         function renderAddTray() {
             const tray = document.getElementById('lt-add-tray');
             if (!tray) return;
@@ -3051,6 +3165,7 @@
                 btn.onclick = () => addWidget(id);
                 tray.appendChild(btn);
             });
+            renderOffscreenTabs();
         }
 
         function removeWidget(id) {
@@ -3151,6 +3266,7 @@
             const rp = document.getElementById('radar-panel');
             if (rp) rp.style.display = currentRadarShouldShow ? 'block' : 'none';
             applyActiveModeLayout();
+            window.scrollTo(0, 0);
         }
 
         async function saveAsPreset() {
