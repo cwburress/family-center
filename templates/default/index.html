@@ -1222,7 +1222,7 @@
 
                 <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">⚙️ Dashboard Settings (CONFIG)</h3>
                 <ul style="margin: 0; padding-left: 20px;">
-                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar &amp; Forecast Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, Family Photo Screensaver (auto-plays photos from Google Drive <code>Family</code> folder when idle; tap anywhere to dismiss), and Memory Reload.</li>
+                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar &amp; Forecast Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, Family Photo Screensaver (auto-plays photos from Google Drive <code>Family</code> folder when idle; tap anywhere to dismiss), Monitor Nighttime Shutoff schedule, and Memory Reload.</li>
                     <li><strong>Backgrounds:</strong> Upload photos, delete (<strong>&times;</strong>) uploaded backgrounds, choose Pure Black / Default / custom photos, or enable timed rotation.</li>
                     <li><strong>School Activities &amp; Lunch Menu:</strong> Manage kids' Monday&ndash;Friday activities and upload monthly <code>menu.json</code> schedules.</li>
                     <li><strong>Entree Photos:</strong> Upload and match photos to school lunch entree names.</li>
@@ -1374,6 +1374,32 @@
                                 <button type="button" onclick="syncScreensaverNow()" style="padding: 5px 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">↻ Sync Drive</button>
                                 <button type="button" onclick="closeConfig(); startScreensaver();" style="padding: 5px 12px; background: #34a853; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">▶ Preview</button>
                             </div>
+                        </div>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <strong style="color: #3c4043; font-size: 1.05rem;">Monitor Nighttime Shutoff</strong>
+                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Turn off kiosk HDMI overnight; wake on touch/key/mouse</div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="monitor-sleep-enabled-toggle" onchange="saveConfig()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Off At:
+                                <input type="time" id="monitor-off-time" value="22:00" onchange="saveConfig()" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                On At:
+                                <input type="time" id="monitor-on-time" value="06:00" onchange="saveConfig()" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Wake Idle (Min):
+                                <input type="number" id="monitor-idle-minutes" value="5" min="1" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
                         </div>
                     </div>
                     <div style="padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05); text-align: center;">
@@ -1545,7 +1571,7 @@
     </div>
 
     <script>
-        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35, screensaver_enabled: true, screensaver_folder: 'Family', screensaver_idle_minutes: 5, screensaver_slide_seconds: 15 };
+        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35, screensaver_enabled: true, screensaver_folder: 'Family', screensaver_idle_minutes: 5, screensaver_slide_seconds: 15, monitor_sleep_enabled: true, monitor_off_time: '22:00', monitor_on_time: '06:00', monitor_idle_minutes: 5 };
         let currentBgIndex = 0;
         let bgRotationInterval = null;
         let currentRadarLat = {{ radar_lat | default(home_lat) | default(0.0) }};
@@ -1579,6 +1605,10 @@
                 if (bgConfig.screensaver_folder === undefined) bgConfig.screensaver_folder = 'Family';
                 if (bgConfig.screensaver_idle_minutes === undefined) bgConfig.screensaver_idle_minutes = 5;
                 if (bgConfig.screensaver_slide_seconds === undefined) bgConfig.screensaver_slide_seconds = 15;
+                if (bgConfig.monitor_sleep_enabled === undefined) bgConfig.monitor_sleep_enabled = true;
+                if (bgConfig.monitor_off_time === undefined) bgConfig.monitor_off_time = '22:00';
+                if (bgConfig.monitor_on_time === undefined) bgConfig.monitor_on_time = '06:00';
+                if (bgConfig.monitor_idle_minutes === undefined) bgConfig.monitor_idle_minutes = 5;
 
                 document.getElementById('rotate-toggle').checked = bgConfig.rotate;
                 document.getElementById('rotate-interval').value = bgConfig.interval || 300;
@@ -1607,6 +1637,14 @@
                 if (ssIdle) ssIdle.value = bgConfig.screensaver_idle_minutes || 5;
                 const ssSlide = document.getElementById('screensaver-slide-seconds');
                 if (ssSlide) ssSlide.value = bgConfig.screensaver_slide_seconds || 15;
+                const msToggle = document.getElementById('monitor-sleep-enabled-toggle');
+                if (msToggle) msToggle.checked = bgConfig.monitor_sleep_enabled !== false;
+                const msOff = document.getElementById('monitor-off-time');
+                if (msOff) msOff.value = bgConfig.monitor_off_time || '22:00';
+                const msOn = document.getElementById('monitor-on-time');
+                if (msOn) msOn.value = bgConfig.monitor_on_time || '06:00';
+                const msIdle = document.getElementById('monitor-idle-minutes');
+                if (msIdle) msIdle.value = bgConfig.monitor_idle_minutes || 5;
                 if (typeof loadScreensaverPhotos === 'function') loadScreensaverPhotos();
 
                 renderThumbnails();
@@ -1649,6 +1687,14 @@
             bgConfig.screensaver_idle_minutes = Math.max(1, parseInt(ssIdle ? ssIdle.value : '5', 10) || 5);
             const ssSlide = document.getElementById('screensaver-slide-seconds');
             bgConfig.screensaver_slide_seconds = Math.max(3, parseInt(ssSlide ? ssSlide.value : '15', 10) || 15);
+            const msToggle = document.getElementById('monitor-sleep-enabled-toggle');
+            bgConfig.monitor_sleep_enabled = msToggle ? msToggle.checked : true;
+            const msOff = document.getElementById('monitor-off-time');
+            bgConfig.monitor_off_time = (msOff && msOff.value) ? msOff.value : '22:00';
+            const msOn = document.getElementById('monitor-on-time');
+            bgConfig.monitor_on_time = (msOn && msOn.value) ? msOn.value : '06:00';
+            const msIdle = document.getElementById('monitor-idle-minutes');
+            bgConfig.monitor_idle_minutes = Math.max(1, parseInt(msIdle ? msIdle.value : '5', 10) || 5);
 
             try {
                 await fetch('/api/bg-settings', {
@@ -1671,7 +1717,11 @@
                         screensaver_enabled: bgConfig.screensaver_enabled,
                         screensaver_folder: bgConfig.screensaver_folder,
                         screensaver_idle_minutes: bgConfig.screensaver_idle_minutes,
-                        screensaver_slide_seconds: bgConfig.screensaver_slide_seconds
+                        screensaver_slide_seconds: bgConfig.screensaver_slide_seconds,
+                        monitor_sleep_enabled: bgConfig.monitor_sleep_enabled,
+                        monitor_off_time: bgConfig.monitor_off_time,
+                        monitor_on_time: bgConfig.monitor_on_time,
+                        monitor_idle_minutes: bgConfig.monitor_idle_minutes
                     })
                 });
                 if (typeof resetScreensaverIdleTimer === 'function') resetScreensaverIdleTimer();
