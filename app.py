@@ -50,11 +50,16 @@ def slugify_entree(name):
 
 def load_entree_images():
     mapping = {}
-    src = ENTREE_IMG_FILE if os.path.exists(ENTREE_IMG_FILE) else ENTREE_IMG_SAMPLE_FILE
-    if os.path.exists(src):
+    if os.path.exists(ENTREE_IMG_SAMPLE_FILE):
         try:
-            with open(src, 'r') as f:
-                mapping = json.load(f)
+            with open(ENTREE_IMG_SAMPLE_FILE, 'r') as f:
+                mapping.update(json.load(f))
+        except Exception as e:
+            print(f"Error loading sample entree images: {e}")
+    if os.path.exists(ENTREE_IMG_FILE):
+        try:
+            with open(ENTREE_IMG_FILE, 'r') as f:
+                mapping.update(json.load(f))
         except Exception as e:
             print(f"Error loading entree images: {e}")
     return mapping
