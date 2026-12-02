@@ -2891,7 +2891,8 @@
         window.addEventListener('mousemove', (e) => {
             if (!document.body.classList.contains('layout-editing')) return;
             const tb = document.getElementById('layout-toolbar');
-            if (e.clientY <= 16 || (tb && tb.contains(e.target))) {
+            const isVisible = document.body.classList.contains('toolbar-visible');
+            if (e.clientY <= 4 || (isVisible && tb && tb.contains(e.target))) {
                 document.body.classList.add('toolbar-visible');
                 clearTimeout(toolbarHideTimer);
             } else if (document.body.classList.contains('toolbar-visible')) {
