@@ -682,16 +682,8 @@
         <div id="layout-toolbar">
             <div class="lt-group">
                 <strong style="font-size:0.84rem;">📐 Edit Layout</strong>
-                <label style="font-size:0.78rem;display:flex;align-items:center;gap:5px;">
-                    Forecast Days:
-                    <select id="lt-forecast-days" class="lt-select" onchange="setForecastDays(this.value)">
-                        <option value="1">1 Day</option>
-                        <option value="2">2 Days</option>
-                        <option value="3">3 Days</option>
-                        <option value="4">4 Days</option>
-                        <option value="5" selected>5 Days</option>
-                    </select>
-                </label>
+                <button type="button" id="lt-mode-normal" class="lt-btn primary" onclick="switchEditMode('normal')">☀️ Clear Sky</button>
+                <button type="button" id="lt-mode-radar" class="lt-btn" onclick="switchEditMode('radar_active')">🌧️ When Radar Shows</button>
             </div>
             <div class="lt-group" id="lt-add-tray"></div>
             <div class="lt-group">
@@ -2194,7 +2186,7 @@
                         swapById('widget-today');
                         swapById('widget-schedule');
                         swapById('widget-forecast');
-                        if (typeof applyForecastDays === 'function') applyForecastDays(currentForecastDays);
+                        if (typeof fitForecastDays === 'function') fitForecastDays();
                         document.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML = doc.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML;
                         const tomModal = document.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
                         const newTomModal = doc.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
@@ -2546,13 +2538,14 @@
             }
         }
 
+        let currentRadarShouldShow = false;
         function toggleRadarView(show) {
             const radarPanel = document.getElementById('radar-panel');
             if (!radarPanel) return;
 
-            const shouldShow = show && (bgConfig.enable_radar !== false);
+            currentRadarShouldShow = Boolean(show && (bgConfig.enable_radar !== false));
 
-            if (shouldShow) {
+            if (currentRadarShouldShow) {
                 radarPanel.style.display = 'block';
                 if (!mapInitialized) {
                     initRadar();
@@ -2561,6 +2554,10 @@
                 }
             } else {
                 radarPanel.style.display = 'none';
+            }
+
+            if (typeof applyActiveModeLayout === 'function' && !document.body.classList.contains('layout-editing')) {
+                applyActiveModeLayout();
             }
         }
 
@@ -2774,33 +2771,41 @@
 
         grid.disable();
 
+        let savedNormalLayout = null;
+        let savedRadarLayout = null;
+        let editingMode = 'normal';
+        let savedPresetsCache = {};
+
+        function fitForecastDays() {
+            const fc = document.getElementById('widget-forecast');
+            if (!fc) return;
+            const w = fc.clientWidth;
+            if (!w) return;
+            const fitCount = Math.max(1, Math.min(5, Math.floor((w - 20) / 185)));
+            const cols = fc.querySelectorAll('.day-column');
+            cols.forEach((col, idx) => {
+                col.style.display = idx < fitCount ? 'flex' : 'none';
+            });
+        }
+
+        const forecastObserver = new ResizeObserver(() => fitForecastDays());
+        const fcEl = document.getElementById('widget-forecast');
+        if (fcEl) forecastObserver.observe(fcEl);
+
         grid.on('change resizestop dragstop', () => {
-            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+            }, 150);
         });
 
         window.addEventListener('resize', () => {
             grid.cellHeight(Math.max(40, Math.floor((window.innerHeight - 48) / 12)));
-            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+            }, 150);
         });
-
-        let savedLayoutCache = null;
-        let currentForecastDays = 5;
-        let savedForecastDays = 5;
-        let savedPresetsCache = {};
-
-        function applyForecastDays(days) {
-            currentForecastDays = Math.max(1, Math.min(5, parseInt(days, 10) || 5));
-            const sel = document.getElementById('lt-forecast-days');
-            if (sel) sel.value = String(currentForecastDays);
-            const cols = document.querySelectorAll('#widget-forecast .day-column');
-            cols.forEach((col, idx) => {
-                col.style.display = idx < currentForecastDays ? 'flex' : 'none';
-            });
-        }
-
-        function setForecastDays(days) {
-            applyForecastDays(days);
-        }
 
         function openForecastModal() {
             if (document.body.classList.contains('layout-editing')) return;
@@ -2846,19 +2851,49 @@
             });
             grid.batchUpdate(false);
             renderAddTray();
-            setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+            }, 150);
+        }
+
+        function applyActiveModeLayout() {
+            const layout = currentRadarShouldShow ? savedRadarLayout : savedNormalLayout;
+            if (layout) applyLayoutData(layout);
+        }
+
+        function updateModeButtons() {
+            document.getElementById('lt-mode-normal').classList.toggle('primary', editingMode === 'normal');
+            document.getElementById('lt-mode-radar').classList.toggle('primary', editingMode === 'radar_active');
+        }
+
+        function switchEditMode(mode) {
+            // Stash current edits in memory before switching preview
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
+
+            editingMode = mode === 'radar_active' ? 'radar_active' : 'normal';
+            updateModeButtons();
+            const radarPanel = document.getElementById('radar-panel');
+            if (editingMode === 'radar_active') {
+                if (radarPanel) radarPanel.style.display = 'block';
+                if (!mapInitialized && typeof initRadar === 'function') initRadar();
+                applyLayoutData(savedRadarLayout);
+            } else {
+                if (radarPanel && !currentRadarShouldShow) radarPanel.style.display = 'none';
+                applyLayoutData(savedNormalLayout);
+            }
         }
 
         async function loadLayout() {
             try {
                 const res = await fetch('/api/layout', { cache: 'no-store' });
                 const data = await res.json();
-                if (data.layout) {
-                    savedLayoutCache = data.layout;
-                    savedForecastDays = data.forecast_days || 5;
-                    applyLayoutData(data.layout);
-                    applyForecastDays(savedForecastDays);
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active || data.normal;
                     renderPresetsDropdown(data.presets);
+                    applyActiveModeLayout();
                 }
             } catch (e) { console.error("Failed to load layout", e); }
         }
@@ -2894,7 +2929,13 @@
             grid.makeWidget(el);
             grid.update(el, { w: 3, h: 3 });
             renderAddTray();
-            if (id === 'radar') setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            if (id === 'radar') {
+                const rp = document.getElementById('radar-panel');
+                if (rp) rp.style.display = 'block';
+                if (!mapInitialized && typeof initRadar === 'function') initRadar();
+                setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            }
+            if (id === 'forecast') setTimeout(fitForecastDays, 150);
         }
 
         let toolbarHideTimer;
@@ -2925,6 +2966,8 @@
         }, { passive: true });
 
         function enterLayoutEdit() {
+            editingMode = currentRadarShouldShow ? 'radar_active' : 'normal';
+            updateModeButtons();
             document.body.classList.add('layout-editing');
             grid.enable();
             renderAddTray();
@@ -2935,8 +2978,9 @@
             clearTimeout(toolbarHideTimer);
             document.body.classList.remove('layout-editing', 'toolbar-visible');
             grid.disable();
-            if (savedLayoutCache) applyLayoutData(savedLayoutCache);
-            applyForecastDays(savedForecastDays);
+            loadLayout();
+            const rp = document.getElementById('radar-panel');
+            if (rp) rp.style.display = currentRadarShouldShow ? 'block' : 'none';
         }
 
         function currentGridItems() {
@@ -2947,37 +2991,44 @@
         }
 
         async function saveLayoutEdit() {
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
             try {
                 const res = await fetch('/api/layout', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ layout: currentGridItems(), forecast_days: currentForecastDays })
+                    body: JSON.stringify({ normal: savedNormalLayout, radar_active: savedRadarLayout })
                 });
                 const data = await res.json();
-                if (data.layout) {
-                    savedLayoutCache = data.layout;
-                    savedForecastDays = data.forecast_days || currentForecastDays;
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
                     renderPresetsDropdown(data.presets);
                 }
             } catch (e) { console.error("Failed to save layout", e); }
             clearTimeout(toolbarHideTimer);
             document.body.classList.remove('layout-editing', 'toolbar-visible');
             grid.disable();
+            const rp = document.getElementById('radar-panel');
+            if (rp) rp.style.display = currentRadarShouldShow ? 'block' : 'none';
+            applyActiveModeLayout();
         }
 
         async function saveAsPreset() {
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
             const name = (window.prompt("Name this saved layout (e.g. Main, Game Day):") || "").trim();
             if (!name) return;
             try {
                 const res = await fetch('/api/layout/presets', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, action: 'save', layout: currentGridItems(), forecast_days: currentForecastDays })
+                    body: JSON.stringify({ name, action: 'save', normal: savedNormalLayout, radar_active: savedRadarLayout })
                 });
                 const data = await res.json();
-                if (data.layout) {
-                    savedLayoutCache = data.layout;
-                    savedForecastDays = data.forecast_days || currentForecastDays;
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
                     renderPresetsDropdown(data.presets);
                     document.getElementById('lt-preset-select').value = name;
                 }
@@ -2994,24 +3045,26 @@
                     body: JSON.stringify({ name, action: 'load' })
                 });
                 const data = await res.json();
-                if (data.layout) {
-                    savedLayoutCache = data.layout;
-                    savedForecastDays = data.forecast_days || 5;
-                    applyLayoutData(data.layout);
-                    applyForecastDays(savedForecastDays);
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    applyLayoutData(editingMode === 'radar_active' ? savedRadarLayout : savedNormalLayout);
                 }
             } catch (e) { console.error("Failed to load preset", e); }
         }
 
         async function resetDefaultLayout() {
             try {
-                const res = await fetch('/api/layout', { method: 'DELETE' });
+                const res = await fetch('/api/layout', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: editingMode })
+                });
                 const data = await res.json();
-                if (data.layout) {
-                    savedLayoutCache = data.layout;
-                    savedForecastDays = data.forecast_days || 5;
-                    applyLayoutData(data.layout);
-                    applyForecastDays(savedForecastDays);
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    applyLayoutData(editingMode === 'radar_active' ? savedRadarLayout : savedNormalLayout);
                 }
             } catch (e) { console.error("Failed to reset layout", e); }
         }

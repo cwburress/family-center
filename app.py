@@ -1057,7 +1057,7 @@ def api_sync_basketball():
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
 
-DEFAULT_LAYOUT = [
+DEFAULT_LAYOUT_RADAR = [
     {"id": "clock", "x": 0, "y": 0, "w": 3, "h": 2},
     {"id": "lunch", "x": 0, "y": 2, "w": 3, "h": 3},
     {"id": "activity", "x": 0, "y": 5, "w": 3, "h": 2},
@@ -1069,11 +1069,24 @@ DEFAULT_LAYOUT = [
     {"id": "forecast", "x": 4, "y": 9, "w": 8, "h": 3},
 ]
 
+DEFAULT_LAYOUT_NORMAL = [
+    {"id": "clock", "x": 0, "y": 0, "w": 3, "h": 2},
+    {"id": "lunch", "x": 0, "y": 2, "w": 3, "h": 3},
+    {"id": "activity", "x": 0, "y": 5, "w": 3, "h": 2},
+    {"id": "clothing", "x": 0, "y": 7, "w": 3, "h": 2},
+    {"id": "temp", "x": 3, "y": 0, "w": 2, "h": 9},
+    {"id": "today", "x": 5, "y": 0, "w": 4, "h": 9},
+    {"id": "schedule", "x": 9, "y": 0, "w": 3, "h": 9},
+    {"id": "forecast", "x": 0, "y": 9, "w": 12, "h": 3},
+]
 
-def _sanitize_layout_items(items):
+
+def _sanitize_layout_items(items, fallback=None):
+    if fallback is None:
+        fallback = DEFAULT_LAYOUT_NORMAL
     if not isinstance(items, list):
-        return DEFAULT_LAYOUT
-    valid_ids = {item["id"] for item in DEFAULT_LAYOUT}
+        return fallback
+    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR}
     cleaned = []
     for item in items:
         wid = str(item.get("id") or "")
@@ -1085,26 +1098,39 @@ def _sanitize_layout_items(items):
                 "w": max(1, min(12, int(item.get("w", 3)))),
                 "h": max(1, int(item.get("h", 2))),
             })
-    return cleaned or DEFAULT_LAYOUT
+    return cleaned or fallback
 
 
 def _load_layout_store():
-    store = {"active": DEFAULT_LAYOUT, "forecast_days": 5, "presets": {}}
+    store = {
+        "normal": DEFAULT_LAYOUT_NORMAL,
+        "radar_active": DEFAULT_LAYOUT_RADAR,
+        "presets": {},
+    }
     if os.path.exists(LAYOUT_FILE):
         try:
             with open(LAYOUT_FILE, 'r') as f:
                 raw = json.load(f)
             if isinstance(raw, list):
-                store["active"] = _sanitize_layout_items(raw)
+                store["normal"] = _sanitize_layout_items(raw, DEFAULT_LAYOUT_NORMAL)
             elif isinstance(raw, dict):
-                store["active"] = _sanitize_layout_items(raw.get("active"))
-                fd = int(raw.get("forecast_days", 5))
-                store["forecast_days"] = max(1, min(5, fd))
+                if "normal" in raw:
+                    store["normal"] = _sanitize_layout_items(raw.get("normal"), DEFAULT_LAYOUT_NORMAL)
+                elif "active" in raw:
+                    store["normal"] = _sanitize_layout_items(raw.get("active"), DEFAULT_LAYOUT_NORMAL)
+                if "radar_active" in raw:
+                    store["radar_active"] = _sanitize_layout_items(raw.get("radar_active"), DEFAULT_LAYOUT_RADAR)
                 if isinstance(raw.get("presets"), dict):
                     store["presets"] = {
                         str(k)[:40]: {
-                            "layout": _sanitize_layout_items(v.get("layout") if isinstance(v, dict) else v),
-                            "forecast_days": max(1, min(5, int(v.get("forecast_days", 5)))) if isinstance(v, dict) else 5,
+                            "normal": _sanitize_layout_items(
+                                v.get("normal") if isinstance(v, dict) and "normal" in v else (v.get("layout") if isinstance(v, dict) else v),
+                                DEFAULT_LAYOUT_NORMAL,
+                            ),
+                            "radar_active": _sanitize_layout_items(
+                                v.get("radar_active") if isinstance(v, dict) and "radar_active" in v else DEFAULT_LAYOUT_RADAR,
+                                DEFAULT_LAYOUT_RADAR,
+                            ),
                         }
                         for k, v in raw["presets"].items()
                         if str(k).strip()
@@ -1123,33 +1149,47 @@ def _save_layout_store(store):
 def api_layout():
     store = _load_layout_store()
     if request.method == 'DELETE':
-        store["active"] = DEFAULT_LAYOUT
-        store["forecast_days"] = 5
-        _save_layout_store(store)
-        return jsonify({"status": "success", "layout": store["active"], "forecast_days": 5, "presets": store["presets"]})
-
-    if request.method == 'POST':
         body = request.get_json(silent=True) or {}
-        if isinstance(body, list):
-            store["active"] = _sanitize_layout_items(body)
+        mode = body.get("mode")
+        if mode == "radar_active":
+            store["radar_active"] = DEFAULT_LAYOUT_RADAR
+        elif mode == "normal":
+            store["normal"] = DEFAULT_LAYOUT_NORMAL
         else:
-            if "layout" in body:
-                store["active"] = _sanitize_layout_items(body.get("layout"))
-            if "forecast_days" in body:
-                store["forecast_days"] = max(1, min(5, int(body.get("forecast_days", 5))))
+            store["normal"] = DEFAULT_LAYOUT_NORMAL
+            store["radar_active"] = DEFAULT_LAYOUT_RADAR
         _save_layout_store(store)
         return jsonify({
             "status": "success",
-            "layout": store["active"],
-            "forecast_days": store["forecast_days"],
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
+            "presets": store["presets"],
+        })
+
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        if "normal" in body:
+            store["normal"] = _sanitize_layout_items(body.get("normal"), DEFAULT_LAYOUT_NORMAL)
+        if "radar_active" in body:
+            store["radar_active"] = _sanitize_layout_items(body.get("radar_active"), DEFAULT_LAYOUT_RADAR)
+        if "mode" in body and "layout" in body:
+            m = "radar_active" if body["mode"] == "radar_active" else "normal"
+            fb = DEFAULT_LAYOUT_RADAR if m == "radar_active" else DEFAULT_LAYOUT_NORMAL
+            store[m] = _sanitize_layout_items(body.get("layout"), fb)
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
             "presets": store["presets"],
         })
 
     return jsonify({
-        "layout": store["active"],
-        "forecast_days": store["forecast_days"],
+        "normal": store["normal"],
+        "radar_active": store["radar_active"],
         "presets": store["presets"],
-        "default": DEFAULT_LAYOUT,
+        "default_normal": DEFAULT_LAYOUT_NORMAL,
+        "default_radar": DEFAULT_LAYOUT_RADAR,
     })
 
 
@@ -1171,26 +1211,27 @@ def api_layout_presets():
         preset = store["presets"].get(name)
         if not preset:
             return jsonify({"status": "error", "error": "Preset not found"}), 404
-        store["active"] = _sanitize_layout_items(preset.get("layout"))
-        store["forecast_days"] = max(1, min(5, int(preset.get("forecast_days", 5))))
+        store["normal"] = _sanitize_layout_items(preset.get("normal"), DEFAULT_LAYOUT_NORMAL)
+        store["radar_active"] = _sanitize_layout_items(preset.get("radar_active"), DEFAULT_LAYOUT_RADAR)
         _save_layout_store(store)
         return jsonify({
             "status": "success",
-            "layout": store["active"],
-            "forecast_days": store["forecast_days"],
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
             "presets": store["presets"],
         })
 
-    layout_items = _sanitize_layout_items(body.get("layout", store["active"]))
-    fd = max(1, min(5, int(body.get("forecast_days", store["forecast_days"]))))
-    store["presets"][name] = {"layout": layout_items, "forecast_days": fd}
-    store["active"] = layout_items
-    store["forecast_days"] = fd
+    store["presets"][name] = {
+        "normal": _sanitize_layout_items(body.get("normal", store["normal"]), DEFAULT_LAYOUT_NORMAL),
+        "radar_active": _sanitize_layout_items(body.get("radar_active", store["radar_active"]), DEFAULT_LAYOUT_RADAR),
+    }
+    store["normal"] = store["presets"][name]["normal"]
+    store["radar_active"] = store["presets"][name]["radar_active"]
     _save_layout_store(store)
     return jsonify({
         "status": "success",
-        "layout": store["active"],
-        "forecast_days": store["forecast_days"],
+        "normal": store["normal"],
+        "radar_active": store["radar_active"],
         "presets": store["presets"],
     })
 
