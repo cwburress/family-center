@@ -504,9 +504,10 @@ def get_weather():
         current_humidity = None
         heat_index_map = {}
         humidity_map = {}
+        om_daily_rows = []
         if HOME_LAT != '0.0' and HOME_LON != '0.0':
             try:
-                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={HOME_LAT}&longitude={HOME_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean&timezone=auto&forecast_days=7&temperature_unit=fahrenheit"
+                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={HOME_LAT}&longitude={HOME_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=11&temperature_unit=fahrenheit"
                 om_resp = requests.get(om_url, timeout=10)
                 if om_resp.status_code == 200:
                     om_data = om_resp.json()
@@ -525,17 +526,31 @@ def get_weather():
                     if raw_humidity is not None:
                         current_humidity = round(raw_humidity)
 
-                    # Build daily Heat Index and Humidity maps (YYYY-MM-DD -> rounded value)
+                    # Build daily Heat Index, Humidity, and 10-day fallback rows (YYYY-MM-DD -> values)
                     om_daily = om_data.get('daily', {})
                     times = om_daily.get('time', [])
                     apparent_maxes = om_daily.get('apparent_temperature_max', [])
                     mean_humidities = om_daily.get('relative_humidity_2m_mean', [])
-                    for d_str, app_max in zip(times, apparent_maxes):
+                    t_maxes = om_daily.get('temperature_2m_max', [])
+                    t_mins = om_daily.get('temperature_2m_min', [])
+                    precip_probs = om_daily.get('precipitation_probability_max', [])
+                    w_codes = om_daily.get('weather_code', [])
+                    for idx, d_str in enumerate(times):
+                        app_max = apparent_maxes[idx] if idx < len(apparent_maxes) else None
+                        mean_hum = mean_humidities[idx] if idx < len(mean_humidities) else None
                         if app_max is not None:
                             heat_index_map[d_str] = round(app_max)
-                    for d_str, mean_hum in zip(times, mean_humidities):
                         if mean_hum is not None:
                             humidity_map[d_str] = round(mean_hum)
+                        om_daily_rows.append({
+                            'date': d_str,
+                            'high': round(t_maxes[idx]) if idx < len(t_maxes) and t_maxes[idx] is not None else None,
+                            'low': round(t_mins[idx]) if idx < len(t_mins) and t_mins[idx] is not None else None,
+                            'rain_chance': round((precip_probs[idx] or 0) / 5) * 5 if idx < len(precip_probs) else 0,
+                            'code': w_codes[idx] if idx < len(w_codes) else 0,
+                            'heat_index': heat_index_map.get(d_str),
+                            'humidity': humidity_map.get(d_str),
+                        })
             except Exception as e:
                 print(f"Open-Meteo API Error: {e}")
 
@@ -547,12 +562,14 @@ def get_weather():
 
         clothing = get_clothing_recommendation(morning_temp, afternoon_temp, will_rain, max_uv)
         
-        # 2. Process Daily for the 5-Day UI
+        # 2. Process Daily for up to 10 days (NWS for ~7 days + Open-Meteo for remaining days)
         daily_resp = requests.get(daily_url, headers=headers, timeout=5)
         daily_resp.raise_for_status()
         daily_periods_raw = daily_resp.json()['properties']['periods']
         
         daily_forecast = []
+        seen_dates = set()
+        first_forecast_date = None
         skip_next = False
         
         for i, period in enumerate(daily_periods_raw):
@@ -560,7 +577,7 @@ def get_weather():
                 skip_next = False
                 continue
                 
-            if len(daily_forecast) >= 5:
+            if len(daily_forecast) >= 10:
                 break
                 
             # Skip the leading overnight period if updating early in the morning
@@ -570,6 +587,8 @@ def get_weather():
             dt = datetime.datetime.fromisoformat(period['startTime'])
             day_name = dt.strftime('%a')
             date_str = dt.strftime('%Y-%m-%d')
+            if first_forecast_date is None:
+                first_forecast_date = date_str
             heat_idx = heat_index_map.get(date_str)
             hum_idx = humidity_map.get(date_str)
 
@@ -593,6 +612,7 @@ def get_weather():
                     'rain_chance': round(raw_chance / 5) * 5,
                     'short_forecast': period['shortForecast']
                 })
+                seen_dates.add(date_str)
                 skip_next = True
             elif not period['isDaytime']:
                 night_pop_raw = period.get('probabilityOfPrecipitation', {})
@@ -607,6 +627,40 @@ def get_weather():
                     'rain_chance': round(night_pop / 5) * 5,
                     'short_forecast': period['shortForecast']
                 })
+                seen_dates.add(date_str)
+
+        # Extend up to 10 days using Open-Meteo daily rows
+        def _wmo_short_forecast(code):
+            if code in (95, 96, 99):
+                return 'Thunderstorms'
+            if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+                return 'Rain Showers'
+            if code in (71, 73, 75, 77, 85, 86):
+                return 'Snow'
+            if code in (3, 45, 48):
+                return 'Cloudy'
+            if code in (1, 2):
+                return 'Partly Cloudy'
+            return 'Sunny'
+
+        for row in om_daily_rows:
+            if len(daily_forecast) >= 10:
+                break
+            if first_forecast_date and row['date'] < first_forecast_date:
+                continue
+            if row['date'] in seen_dates or row['high'] is None or row['low'] is None:
+                continue
+            dt_om = datetime.date.fromisoformat(row['date'])
+            daily_forecast.append({
+                'name': dt_om.strftime('%a'),
+                'high': row['high'],
+                'low': row['low'],
+                'heat_index': row['heat_index'],
+                'humidity': row['humidity'],
+                'rain_chance': row['rain_chance'],
+                'short_forecast': _wmo_short_forecast(row['code']),
+            })
+            seen_dates.add(row['date'])
 
         # 3. Process Active NWS Alerts for Exact Location
         active_alerts = get_active_alerts(headers)
