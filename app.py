@@ -38,6 +38,7 @@ SCHOOL_MENUS = {
 MENU_FILE = os.path.join(BASE_DIR, SCHOOL_MENUS['is']['file'])
 LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
+ENTREE_IMG_SAMPLE_FILE = os.path.join(BASE_DIR, 'entree_images.sample.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
 os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
 SCREENSAVER_CACHE_DIR = os.path.join(BASE_DIR, 'static', 'screensaver_cache')
@@ -49,9 +50,10 @@ def slugify_entree(name):
 
 def load_entree_images():
     mapping = {}
-    if os.path.exists(ENTREE_IMG_FILE):
+    src = ENTREE_IMG_FILE if os.path.exists(ENTREE_IMG_FILE) else ENTREE_IMG_SAMPLE_FILE
+    if os.path.exists(src):
         try:
-            with open(ENTREE_IMG_FILE, 'r') as f:
+            with open(src, 'r') as f:
                 mapping = json.load(f)
         except Exception as e:
             print(f"Error loading entree images: {e}")
