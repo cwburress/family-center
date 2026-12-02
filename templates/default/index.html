@@ -3524,6 +3524,10 @@
             if (!img || screensaverPhotos.length === 0) return;
             const src = screensaverPhotos[screensaverIdx % screensaverPhotos.length];
             screensaverIdx = (screensaverIdx + 1) % screensaverPhotos.length;
+            if (img.getAttribute('src') === src && screensaverPhotos.length === 1) {
+                img.style.opacity = '1';
+                return;
+            }
             img.style.opacity = '0';
             setTimeout(() => {
                 img.onload = () => { img.style.opacity = '1'; };
