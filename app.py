@@ -92,10 +92,13 @@ def load_bg_settings():
 
 def save_bg_settings(new_settings):
     settings = load_bg_settings()
+    old_coords = settings.get('radar_coords', '')
     if isinstance(new_settings, dict):
         settings.update(new_settings)
     with open(SETTINGS_FILE, 'w') as f:
         json.dump(settings, f)
+    if settings.get('radar_coords', '') != old_coords and 'CACHE' in globals():
+        threading.Thread(target=lambda: CACHE.__setitem__('weather', get_weather()), daemon=True).start()
 
 def is_radar_enabled():
     env_enable = os.getenv('ENABLE_RADAR', 'true').lower() in ('true', '1', 'yes')
@@ -485,9 +488,38 @@ def get_radar_sweep_status():
         return None
 
 
+_NWS_GRID_CACHE = {}
+
+def get_nws_grid_for_coords(lat, lon, user_agent):
+    if not lat and not lon:
+        return os.getenv('NWS_GRID')
+    key = (round(float(lat), 4), round(float(lon), 4))
+    if key in _NWS_GRID_CACHE:
+        return _NWS_GRID_CACHE[key]
+    try:
+        resp = requests.get(
+            f"https://api.weather.gov/points/{key[0]},{key[1]}",
+            headers={"User-Agent": user_agent},
+            timeout=5
+        )
+        if resp.status_code == 200:
+            props = resp.json().get('properties', {})
+            grid_id = props.get('gridId')
+            grid_x = props.get('gridX')
+            grid_y = props.get('gridY')
+            if grid_id and grid_x is not None and grid_y is not None:
+                grid_str = f"{grid_id}/{grid_x},{grid_y}"
+                _NWS_GRID_CACHE[key] = grid_str
+                return grid_str
+    except Exception as e:
+        print(f"NWS Points Lookup Error: {e}")
+    return os.getenv('NWS_GRID')
+
+
 def get_weather():
-    grid = os.getenv('NWS_GRID')
     user_agent = os.getenv('NWS_USER_AGENT', 'FamilyCenterDashboard/1.0 (admin@localhost)')
+    lat, lon = get_radar_coordinates()
+    grid = get_nws_grid_for_coords(lat, lon, user_agent)
     
     if not grid:
         return None
@@ -512,9 +544,9 @@ def get_weather():
         heat_index_map = {}
         humidity_map = {}
         om_daily_rows = []
-        if HOME_LAT != '0.0' and HOME_LON != '0.0':
+        if lat != 0.0 or lon != 0.0:
             try:
-                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={HOME_LAT}&longitude={HOME_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=11&temperature_unit=fahrenheit"
+                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=11&temperature_unit=fahrenheit"
                 om_resp = requests.get(om_url, timeout=10)
                 if om_resp.status_code == 200:
                     om_data = om_resp.json()
