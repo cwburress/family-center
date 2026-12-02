@@ -216,6 +216,33 @@
             font-size: clamp(1.9rem, 2.5vw, 3.2rem);
         }
         #widget-forecast { cursor: pointer; }
+        #widget-temp {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 16px;
+            text-align: center;
+        }
+        #widget-temp .temp-primary,
+        #widget-temp .temp-secondary {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #widget-temp.temp-horizontal {
+            flex-direction: row;
+            justify-content: space-evenly;
+            gap: 18px;
+            padding: 12px 20px;
+        }
+        #widget-temp.temp-horizontal .temp-secondary {
+            align-items: flex-start;
+            text-align: left;
+            gap: 4px;
+        }
         #forecast-modal-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -801,21 +828,25 @@
             <div class="grid-stack-item" gs-id="temp" gs-x="3" gs-y="0" gs-w="2" gs-h="9" gs-min-w="2" gs-min-h="2">
                 <div class="grid-stack-item-content widget-shell">
                     <button type="button" class="widget-remove-btn" onclick="removeWidget('temp')">×</button>
-                    <div class="panel" id="widget-temp" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
-                        <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px;">Right Now</div>
-                        <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
-                            {% if weather and weather.current_temp is not none %}
-                                {{ weather.current_temp }}&deg;
-                            {% else %}
-                                --&deg;
+                    <div class="panel" id="widget-temp">
+                        <div class="temp-primary">
+                            <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;">Right Now</div>
+                            <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
+                                {% if weather and weather.current_temp is not none %}
+                                    {{ weather.current_temp }}&deg;
+                                {% else %}
+                                    --&deg;
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="temp-secondary">
+                            {% if weather and weather.feels_like is not none %}
+                                <div style="font-size: 0.95rem; font-weight: 800; color: #000000; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
+                            {% endif %}
+                            {% if weather and weather.humidity is not none %}
+                                <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 2px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
                             {% endif %}
                         </div>
-                        {% if weather and weather.feels_like is not none %}
-                            <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 6px; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
-                        {% endif %}
-                        {% if weather and weather.humidity is not none %}
-                            <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 4px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
-                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -2251,6 +2282,7 @@
                         swapById('widget-schedule');
                         swapById('widget-forecast');
                         if (typeof fitForecastDays === 'function') fitForecastDays();
+                        if (typeof fitTempLayout === 'function') fitTempLayout();
                         document.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML = doc.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML;
                         const tomModal = document.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
                         const newTomModal = doc.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
@@ -2854,6 +2886,17 @@
         let editingMode = 'normal';
         let savedPresetsCache = {};
 
+        function fitTempLayout() {
+            const el = document.getElementById('widget-temp');
+            if (!el || !el.clientWidth || !el.clientHeight) return;
+            el.classList.toggle('temp-horizontal', el.clientWidth > el.clientHeight * 1.15);
+        }
+
+        const tempObserver = new ResizeObserver(() => fitTempLayout());
+        const tempEl = document.getElementById('widget-temp');
+        if (tempEl) tempObserver.observe(tempEl);
+        fitTempLayout();
+
         function fitForecastDays() {
             const fc = document.getElementById('widget-forecast');
             if (!fc) return;
@@ -2875,6 +2918,7 @@
             setTimeout(() => {
                 if (map) map.invalidateSize();
                 fitForecastDays();
+                fitTempLayout();
             }, 100);
         });
 
@@ -2883,6 +2927,7 @@
             setTimeout(() => {
                 if (map) map.invalidateSize();
                 fitForecastDays();
+                fitTempLayout();
             }, 150);
         });
 
@@ -2933,6 +2978,7 @@
             setTimeout(() => {
                 if (map) map.invalidateSize();
                 fitForecastDays();
+                fitTempLayout();
             }, 150);
         }
 
