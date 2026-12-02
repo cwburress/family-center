@@ -28,7 +28,14 @@ app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'backgrounds')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 SETTINGS_FILE = os.path.join(BASE_DIR, 'bg_settings.json')
 ACTIVITY_FILE = os.path.join(BASE_DIR, 'activity.json')
-MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
+LEGACY_MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
+SCHOOL_MENUS = {
+    'ps': {'label': 'Primary School', 'short': 'Primary', 'file': 'ps_menu.json', 'widget_id': 'lunch_ps'},
+    'is': {'label': 'Intermediate School', 'short': 'Intermediate', 'file': 'is_menu.json', 'widget_id': 'lunch'},
+    'ms': {'label': 'Middle School', 'short': 'Middle', 'file': 'ms_menu.json', 'widget_id': 'lunch_ms'},
+    'hs': {'label': 'High School', 'short': 'High School', 'file': 'hs_menu.json', 'widget_id': 'lunch_hs'},
+}
+MENU_FILE = os.path.join(BASE_DIR, SCHOOL_MENUS['is']['file'])
 LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
@@ -710,30 +717,56 @@ def get_weather():
 # ==========================================
 # SCHOOL LUNCH LOGIC
 # ==========================================
-def load_menu():
-    if os.path.exists(MENU_FILE):
+def _normalize_school(school):
+    s = str(school or 'is').strip().lower()
+    return s if s in SCHOOL_MENUS else 'is'
+
+
+def get_menu_file(school='is'):
+    school = _normalize_school(school)
+    path = os.path.join(BASE_DIR, SCHOOL_MENUS[school]['file'])
+    if school == 'is' and not os.path.exists(path) and os.path.exists(LEGACY_MENU_FILE):
         try:
-            with open(MENU_FILE, 'r') as f:
+            os.replace(LEGACY_MENU_FILE, path)
+            print("[Menu Migration] Renamed legacy menu.json -> is_menu.json")
+        except Exception as e:
+            print(f"[Menu Migration Error]: {e}")
+            return LEGACY_MENU_FILE
+    return path
+
+
+def load_menu(school='is'):
+    menu_file = get_menu_file(school)
+    if os.path.exists(menu_file):
+        try:
+            with open(menu_file, 'r') as f:
                 return json.load(f)
         except Exception as e:
-            print(f"Menu Error: {e}")
+            print(f"Menu Error ({school}): {e}")
     return {}
 
-def save_menu(menu_data, merge=True):
+
+def save_menu(menu_data, merge=True, school='is'):
+    school = _normalize_school(school)
+    menu_file = get_menu_file(school)
     if merge:
-        current_data = load_menu()
+        current_data = load_menu(school)
         current_data.update(menu_data)
         data_to_write = current_data
     else:
         data_to_write = menu_data
-    with open(MENU_FILE, 'w') as f:
+    with open(menu_file, 'w') as f:
         json.dump(data_to_write, f, indent=2)
     # Refresh cache immediately
-    CACHE['lunch'] = get_lunch_menu()
+    if not isinstance(CACHE.get('lunch'), dict) or 'today' in CACHE.get('lunch', {}):
+        CACHE['lunch'] = get_lunch_menu()
+    else:
+        CACHE['lunch'][school] = get_lunch_menu(school)
 
-def get_lunch_menu():
+
+def _get_single_school_lunch(school='is'):
     try:
-        menu_data = load_menu()
+        menu_data = load_menu(school)
         now_dt = datetime.datetime.now(ZoneInfo(TIMEZONE))
         today_str = now_dt.strftime('%Y-%m-%d')
         today_weekday = now_dt.weekday()
@@ -769,7 +802,7 @@ def get_lunch_menu():
             'tomorrow_date_str': next_school_date_display
         }
     except Exception as e:
-        print(f"Menu Error: {e}")
+        print(f"Menu Error ({school}): {e}")
         return {
             'today': None,
             'tomorrow': None,
@@ -777,6 +810,12 @@ def get_lunch_menu():
             'tomorrow_button_label': "TOMORROW",
             'tomorrow_date_str': ''
         }
+
+
+def get_lunch_menu(school=None):
+    if school is not None:
+        return _get_single_school_lunch(school)
+    return {s: _get_single_school_lunch(s) for s in SCHOOL_MENUS}
 
 def load_activities():
     if os.path.exists(ACTIVITY_FILE):
@@ -948,27 +987,46 @@ def _validate_menu_entries(menu_data):
     return valid_entries
 
 
-def sync_remote_menu():
-    """Fetch MENU_SYNC_URL and merge any new or updated menu dates into MENU_FILE."""
+def _resolve_school_sync_url(school):
+    explicit = os.getenv(f'{school.upper()}_MENU_SYNC_URL', '').strip()
+    if explicit:
+        return explicit, True
     if not MENU_SYNC_URL:
-        return False
-    try:
-        resp = requests.get(MENU_SYNC_URL, timeout=15)
-        resp.raise_for_status()
-        payload = resp.json()
-        valid_entries = _validate_menu_entries(payload)
-        if not valid_entries:
-            print(f"[Menu Sync] No valid entries returned from {MENU_SYNC_URL}")
-            return False
-        current = load_menu()
-        changed = any(current.get(k) != v for k, v in valid_entries.items())
-        if changed:
-            save_menu(valid_entries, merge=True)
-            print(f"[Menu Sync] Synced {len(valid_entries)} days from {MENU_SYNC_URL}")
-        return True
-    except Exception as e:
-        print(f"[Menu Sync Error]: {e}")
-        return False
+        return '', False
+    base = re.sub(r'/(?:(?:ps|is|ms|hs)_)?menu\.json$', '', MENU_SYNC_URL.rstrip('/'))
+    if school == 'is':
+        return MENU_SYNC_URL, True
+    return f"{base}/{SCHOOL_MENUS[school]['file']}", False
+
+
+def sync_remote_menu():
+    """Fetch remote menu URLs for configured schools and merge new/updated dates."""
+    any_ok = False
+    for school in SCHOOL_MENUS:
+        url, required = _resolve_school_sync_url(school)
+        if not url:
+            continue
+        try:
+            resp = requests.get(url, timeout=15)
+            if resp.status_code == 404 and not required:
+                continue
+            resp.raise_for_status()
+            payload = resp.json()
+            valid_entries = _validate_menu_entries(payload)
+            if not valid_entries:
+                if required:
+                    print(f"[Menu Sync] No valid entries returned from {url}")
+                continue
+            current = load_menu(school)
+            changed = any(current.get(k) != v for k, v in valid_entries.items())
+            if changed:
+                save_menu(valid_entries, merge=True, school=school)
+                print(f"[Menu Sync] Synced {len(valid_entries)} days for {school} from {url}")
+            any_ok = True
+        except Exception as e:
+            if required:
+                print(f"[Menu Sync Error ({school})]: {e}")
+    return any_ok
 
 
 def menu_sync_loop():
@@ -1006,18 +1064,13 @@ def index():
     activity_data = CACHE['activity'] or get_school_activity()
     radar_enabled = is_radar_enabled()
     
-    if isinstance(lunch_data, dict) and ('today' in lunch_data or 'tomorrow' in lunch_data):
-        lunch = lunch_data.get('today')
-        tomorrow_lunch = lunch_data.get('tomorrow')
-        tomorrow_title = lunch_data.get('tomorrow_title', "Tomorrow's Menu")
-        tomorrow_button_label = lunch_data.get('tomorrow_button_label', "TOMORROW")
-        tomorrow_date_str = lunch_data.get('tomorrow_date_str', '')
-    else:
-        lunch = lunch_data
-        tomorrow_lunch = None
-        tomorrow_title = "Tomorrow's Menu"
-        tomorrow_button_label = "TOMORROW"
-        tomorrow_date_str = ''
+    lunches = lunch_data if isinstance(lunch_data, dict) and 'is' in lunch_data else {s: _get_single_school_lunch(s) for s in SCHOOL_MENUS}
+    is_lunch = lunches.get('is', {})
+    lunch = is_lunch.get('today')
+    tomorrow_lunch = is_lunch.get('tomorrow')
+    tomorrow_title = is_lunch.get('tomorrow_title', "Tomorrow's Menu")
+    tomorrow_button_label = is_lunch.get('tomorrow_button_label', "TOMORROW")
+    tomorrow_date_str = is_lunch.get('tomorrow_date_str', '')
 
     if isinstance(activity_data, dict) and ('today' in activity_data or 'tomorrow' in activity_data):
         activity = activity_data.get('today')
@@ -1039,6 +1092,8 @@ def index():
         events=events,
         weather=weather,
         lunch=lunch,
+        lunches=lunches,
+        school_menus=SCHOOL_MENUS,
         tomorrow_lunch=tomorrow_lunch,
         tomorrow_title=tomorrow_title,
         tomorrow_button_label=tomorrow_button_label,
@@ -1216,7 +1271,7 @@ def _sanitize_layout_items(items, fallback=None):
         fallback = DEFAULT_LAYOUT_NORMAL
     if not isinstance(items, list):
         return fallback
-    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR}
+    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR} | {m["widget_id"] for m in SCHOOL_MENUS.values()}
     cleaned = []
     for item in items:
         wid = str(item.get("id") or "")
@@ -1470,7 +1525,8 @@ def api_activities():
 
 @app.route('/api/menu', methods=['GET'])
 def api_get_menu():
-    menu_data = load_menu()
+    school = _normalize_school(request.args.get('school', 'is'))
+    menu_data = load_menu(school)
     today_str = datetime.datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')
     upcoming = []
     for d in sorted(menu_data.keys()):
@@ -1479,6 +1535,9 @@ def api_get_menu():
             if len(upcoming) >= 15:
                 break
     return jsonify({
+        "school": school,
+        "label": SCHOOL_MENUS[school]['label'],
+        "schools": {k: {"label": v["label"], "file": v["file"]} for k, v in SCHOOL_MENUS.items()},
         "total_days": len(menu_data),
         "upcoming": upcoming,
         "menu": menu_data
@@ -1487,32 +1546,44 @@ def api_get_menu():
 @app.route('/api/upload-menu', methods=['POST'])
 def api_upload_menu():
     try:
+        school_param = request.form.get('school') or request.args.get('school')
         menu_data = None
         if 'file' in request.files:
             file = request.files['file']
             if file.filename == '':
                 return jsonify({"error": "No file selected"}), 400
+            if not school_param:
+                fname = file.filename.lower()
+                for s in SCHOOL_MENUS:
+                    if fname.startswith(f"{s}_"):
+                        school_param = s
+                        break
             content = file.read().decode('utf-8')
             menu_data = json.loads(content)
         elif request.is_json:
             menu_data = request.json
+            if isinstance(menu_data, dict) and not school_param and 'school' in menu_data:
+                school_param = menu_data.get('school')
         else:
             return jsonify({"error": "No JSON file or payload provided"}), 400
 
         if not isinstance(menu_data, dict):
             return jsonify({"error": "Root element must be a JSON object mapping date strings to meals"}), 400
 
+        school = _normalize_school(school_param or 'is')
         valid_entries = _validate_menu_entries(menu_data)
 
         if not valid_entries:
             return jsonify({"error": "No valid meal date entries found (expected keys formatted as YYYY-MM-DD)"}), 400
 
-        save_menu(valid_entries, merge=True)
+        save_menu(valid_entries, merge=True, school=school)
 
         return jsonify({
             "status": "success",
+            "school": school,
+            "label": SCHOOL_MENUS[school]['label'],
             "count": len(valid_entries),
-            "total_days": len(load_menu())
+            "total_days": len(load_menu(school))
         })
     except json.JSONDecodeError as jde:
         return jsonify({"error": f"Invalid JSON syntax: {jde.msg}"}), 400
@@ -1521,8 +1592,14 @@ def api_upload_menu():
 
 @app.route('/api/entree-images', methods=['GET'])
 def api_get_entree_images():
-    menu_data = load_menu()
-    all_entrees = sorted(list(set(e for day in menu_data.values() for e in day.get('entrees', []) if e)))
+    entree_set = set()
+    for s in SCHOOL_MENUS:
+        menu_data = load_menu(s)
+        for day in menu_data.values():
+            for e in day.get('entrees', []):
+                if e:
+                    entree_set.add(e)
+    all_entrees = sorted(entree_set)
     mapping = load_entree_images()
     return jsonify({
         "images": mapping,

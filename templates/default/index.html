@@ -756,21 +756,24 @@
                 </div>
             </div>
 
-            <div class="grid-stack-item" gs-id="lunch" gs-x="0" gs-y="2" gs-w="3" gs-h="3" gs-min-w="2" gs-min-h="2">
+            {% for school_code, meta in school_menus.items() %}
+            {% set school_data = lunches.get(school_code, {}) %}
+            {% set school_today = school_data.get('today') %}
+            <div class="grid-stack-item" gs-id="{{ meta.widget_id }}" gs-x="0" gs-y="2" gs-w="3" gs-h="3" gs-min-w="2" gs-min-h="2">
                 <div class="grid-stack-item-content widget-shell">
-                    <button type="button" class="widget-remove-btn" onclick="removeWidget('lunch')">×</button>
-                    <div class="panel lunch-box" id="widget-lunch">
-                        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 15px;">
-                            <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">School Lunch</h3>
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('{{ meta.widget_id }}')">×</button>
+                    <div class="panel lunch-box" id="widget-{{ meta.widget_id }}">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="openSchoolLunchModal('{{ school_code }}', 'today')">{{ meta.short }} Lunch</h3>
                             <div style="display: flex; gap: 10px; align-items: center;">
-                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('lunch-modal-overlay').style.display='flex'">FULL MENU</span>
-                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-lunch-modal-overlay').style.display='flex'">{{ tomorrow_button_label or 'TOMORROW' }}</span>
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); openSchoolLunchModal('{{ school_code }}', 'today')">FULL MENU</span>
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); openSchoolLunchModal('{{ school_code }}', 'tomorrow')">{{ school_data.get('tomorrow_button_label', 'TOMORROW') }}</span>
                             </div>
                         </div>
-                        <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">
+                        <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="openSchoolLunchModal('{{ school_code }}', 'today')">
                             <ul style="margin: 0; padding-left: 20px; color: #000000; font-weight: 600; line-height: 1.6;">
-                                {% if lunch and lunch.entrees %}
-                                    {% for item in lunch.entrees %}
+                                {% if school_today and school_today.entrees %}
+                                    {% for item in school_today.entrees %}
                                         <li style="color: #000000; margin-bottom: 3px;">
                                             <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.8rem; opacity: 0.65;">📷</span></span>
                                         </li>
@@ -783,6 +786,8 @@
                     </div>
                 </div>
             </div>
+            {% endfor %}
+            <script id="school-lunches-json" type="application/json">{{ lunches | tojson }}</script>
 
             <div class="grid-stack-item" gs-id="activity" gs-x="0" gs-y="5" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="2">
                 <div class="grid-stack-item-content widget-shell">
@@ -1006,33 +1011,15 @@
     <div id="lunch-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
         <div class="lunch-modal" onclick="event.stopPropagation()">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 15px;">
-                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Today's Menu</h2>
+                <h2 id="lunch-modal-title" style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Today's Menu</h2>
                 <button onclick="document.getElementById('lunch-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
             </div>
             
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Entrees</strong>
-            <ul style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if lunch and lunch.entrees %}
-                    {% for item in lunch.entrees %}
-                        <li style="color: #000000; margin-bottom: 6px;">
-                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">None</li>
-                {% endif %}
-            </ul>
+            <ul id="lunch-modal-entrees" style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
 
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Sides</strong>
-            <ul style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if lunch and lunch.sides %}
-                    {% for item in lunch.sides %}
-                        <li style="color: #000000; margin-bottom: 4px;">{{ item }}</li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">None</li>
-                {% endif %}
-            </ul>
+            <ul id="lunch-modal-sides" style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
         </div>
     </div>
 
@@ -1040,37 +1027,17 @@
         <div class="lunch-modal" onclick="event.stopPropagation()">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 15px;">
                 <div>
-                    <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">{{ tomorrow_title or "Tomorrow's Menu" }}</h2>
-                    {% if tomorrow_date_str %}
-                        <div style="font-size: 0.95rem; color: #000000; font-weight: 700; margin-top: 2px;">{{ tomorrow_date_str }}</div>
-                    {% endif %}
+                    <h2 id="tomorrow-lunch-modal-title" style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Tomorrow's Menu</h2>
+                    <div id="tomorrow-lunch-modal-date" style="font-size: 0.95rem; color: #000000; font-weight: 700; margin-top: 2px;"></div>
                 </div>
                 <button onclick="document.getElementById('tomorrow-lunch-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
             </div>
             
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Entrees</strong>
-            <ul style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if tomorrow_lunch and tomorrow_lunch.entrees %}
-                    {% for item in tomorrow_lunch.entrees %}
-                        <li style="color: #000000; margin-bottom: 6px;">
-                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">No menu data available</li>
-                {% endif %}
-            </ul>
+            <ul id="tomorrow-lunch-modal-entrees" style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
 
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Sides</strong>
-            <ul style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if tomorrow_lunch and tomorrow_lunch.sides %}
-                    {% for item in tomorrow_lunch.sides %}
-                        <li style="color: #000000; margin-bottom: 4px;">{{ item }}</li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">No menu data available</li>
-                {% endif %}
-            </ul>
+            <ul id="tomorrow-lunch-modal-sides" style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
         </div>
     </div>
 
@@ -1353,11 +1320,19 @@
             <!-- Tab 4: School Lunch Menu -->
             <div id="config-tab-menu" class="config-tab-pane config-scrollable">
                 <div style="display: flex; flex-direction: column; gap: 12px; background: rgba(0,0,0,0.03); padding: 14px; border-radius: 10px;">
-                    <div>
-                        <strong style="color: #3c4043; font-size: 1.05rem;">Upload Monthly Menu JSON</strong>
-                        <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">
-                            Upload a <code>menu.json</code> file containing monthly meals. New dates will be automatically merged into the existing schedule.
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div>
+                            <strong style="color: #3c4043; font-size: 1.05rem;">School &amp; Monthly Menu JSON</strong>
+                            <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">
+                                Select a school and upload its <code>*_menu.json</code> file. New dates merge automatically.
+                            </div>
                         </div>
+                        <select id="menu-school-select" onchange="loadMenuOverview()" style="padding: 7px 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 0.9rem; background: #fff; color: #3c4043; font-weight: 600; cursor: pointer;">
+                            <option value="ps">Primary School (ps_menu.json)</option>
+                            <option value="is" selected>Intermediate School (is_menu.json)</option>
+                            <option value="ms">Middle School (ms_menu.json)</option>
+                            <option value="hs">High School (hs_menu.json)</option>
+                        </select>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 15px; margin-top: 4px;">
@@ -1802,25 +1777,31 @@
 
         let currentMenuData = null;
 
+        function _selectedMenuSchool() {
+            const sel = document.getElementById('menu-school-select');
+            return sel ? sel.value : 'is';
+        }
+
         async function loadMenuOverview() {
             const listEl = document.getElementById('menu-preview-list');
             const countEl = document.getElementById('menu-total-count');
             if (!listEl) return;
+            const school = _selectedMenuSchool();
 
             try {
-                const res = await fetch('/api/menu?t=' + Date.now(), { cache: 'no-store' });
+                const res = await fetch(`/api/menu?school=${encodeURIComponent(school)}&t=${Date.now()}`, { cache: 'no-store' });
                 const data = await res.json();
                 currentMenuData = data;
 
                 if (countEl) {
-                    countEl.innerText = `${data.total_days || 0} days scheduled`;
+                    countEl.innerText = `${data.label || school.toUpperCase()}: ${data.total_days || 0} days scheduled`;
                 }
 
                 listEl.innerHTML = '';
                 if (!data.upcoming || data.upcoming.length === 0) {
                     listEl.innerHTML = `
                         <div style="text-align: center; padding: 20px; color: #70757a; background: rgba(0,0,0,0.02); border-radius: 8px; border: 1px dashed #ccc; font-size: 0.9rem;">
-                            No upcoming menu dates found. Upload a monthly <code>menu.json</code> file above.
+                            No upcoming menu dates found for ${escapeHtml(data.label || school)}. Upload a <code>${escapeHtml(school)}_menu.json</code> file above.
                         </div>
                     `;
                     return;
@@ -1863,6 +1844,7 @@
             }
 
             const formData = new FormData();
+            formData.append('school', _selectedMenuSchool());
             formData.append('file', file);
 
             try {
@@ -1975,6 +1957,7 @@
             if (!input.files || input.files.length === 0) return;
             const file = input.files[0];
             const formData = new FormData();
+            formData.append('school', _selectedMenuSchool());
             formData.append('file', file);
             formData.append('entree_name', entreeName);
 
@@ -2252,6 +2235,10 @@
                             if (curEl && newEl) curEl.innerHTML = newEl.innerHTML;
                         };
                         swapById('widget-lunch');
+                        swapById('widget-lunch_ps');
+                        swapById('widget-lunch_ms');
+                        swapById('widget-lunch_hs');
+                        swapById('school-lunches-json');
                         swapById('widget-activity');
                         swapById('clothing-panel');
                         swapById('widget-temp');
@@ -2260,10 +2247,6 @@
                         swapById('widget-forecast');
                         if (typeof fitForecastDays === 'function') fitForecastDays();
                         if (typeof fitTempLayout === 'function') fitTempLayout();
-                        document.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML = doc.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML;
-                        const tomModal = document.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
-                        const newTomModal = doc.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
-                        if (tomModal && newTomModal) tomModal.innerHTML = newTomModal.innerHTML;
                         const tomActModal = document.querySelector('#tomorrow-activity-modal-overlay .lunch-modal');
                         const newTomActModal = doc.querySelector('#tomorrow-activity-modal-overlay .lunch-modal');
                         if (tomActModal && newTomActModal) tomActModal.innerHTML = newTomActModal.innerHTML;
@@ -2823,9 +2806,63 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
     <script>
+        const SCHOOL_LABELS = {
+            ps: "Primary School",
+            is: "Intermediate School",
+            ms: "Middle School",
+            hs: "High School"
+        };
+
+        function openSchoolLunchModal(schoolCode, mode) {
+            const jsonEl = document.getElementById('school-lunches-json');
+            let allData = {};
+            try { allData = jsonEl ? JSON.parse(jsonEl.textContent) : {}; } catch (e) {}
+            const schoolData = allData[schoolCode] || {};
+            const schoolLabel = SCHOOL_LABELS[schoolCode] || 'School Lunch';
+            const isTomorrow = mode === 'tomorrow';
+            const meal = isTomorrow ? schoolData.tomorrow : schoolData.today;
+            const emptyText = isTomorrow ? 'No menu data available' : 'None';
+
+            const renderEntrees = (listEl) => {
+                if (!listEl) return;
+                const entrees = (meal && meal.entrees) || [];
+                if (entrees.length === 0) {
+                    listEl.innerHTML = `<li style="color: #444444; font-style: italic;">${emptyText}</li>`;
+                    return;
+                }
+                listEl.innerHTML = entrees.map(item => {
+                    const safeArg = String(item).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    return `<li style="color: #000000; margin-bottom: 6px;"><span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('${safeArg}')">${escapeHtml(item)} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span></li>`;
+                }).join('');
+            };
+            const renderSides = (listEl) => {
+                if (!listEl) return;
+                const sides = (meal && meal.sides) || [];
+                listEl.innerHTML = sides.length
+                    ? sides.map(item => `<li style="color: #000000; margin-bottom: 4px;">${escapeHtml(item)}</li>`).join('')
+                    : `<li style="color: #444444; font-style: italic;">${emptyText}</li>`;
+            };
+
+            if (isTomorrow) {
+                document.getElementById('tomorrow-lunch-modal-title').textContent = `${schoolLabel} — ${schoolData.tomorrow_title || "Tomorrow's Menu"}`;
+                document.getElementById('tomorrow-lunch-modal-date').textContent = schoolData.tomorrow_date_str || '';
+                renderEntrees(document.getElementById('tomorrow-lunch-modal-entrees'));
+                renderSides(document.getElementById('tomorrow-lunch-modal-sides'));
+                document.getElementById('tomorrow-lunch-modal-overlay').style.display = 'flex';
+            } else {
+                document.getElementById('lunch-modal-title').textContent = `${schoolLabel} — Today's Menu`;
+                renderEntrees(document.getElementById('lunch-modal-entrees'));
+                renderSides(document.getElementById('lunch-modal-sides'));
+                document.getElementById('lunch-modal-overlay').style.display = 'flex';
+            }
+        }
+
         const WIDGET_LABELS = {
             clock: "Live Clock",
-            lunch: "School Lunch",
+            lunch: "Intermediate Lunch",
+            lunch_ps: "Primary Lunch",
+            lunch_ms: "Middle Lunch",
+            lunch_hs: "High School Lunch",
             activity: "School Activity",
             clothing: "What Do I Wear?",
             temp: "Right Now (Temp)",
