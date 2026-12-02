@@ -21,7 +21,13 @@ __pycache__/
 /static/background.jpg
 /templates/default/help.html
 menu.json
+ps_menu.json
+is_menu.json
+ms_menu.json
+hs_menu.json
 activity.json
+static/screensaver_cache/
+screensaver_manifest.json
 gitsteps.txt
 .DS_Store
 Thumbs.db

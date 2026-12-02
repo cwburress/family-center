@@ -40,6 +40,9 @@ LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
 os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
+SCREENSAVER_CACHE_DIR = os.path.join(BASE_DIR, 'static', 'screensaver_cache')
+os.makedirs(SCREENSAVER_CACHE_DIR, exist_ok=True)
+SCREENSAVER_MANIFEST_FILE = os.path.join(BASE_DIR, 'screensaver_manifest.json')
 
 def slugify_entree(name):
     return re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')
@@ -84,11 +87,19 @@ def load_bg_settings():
                     settings["schedule_reset_interval"] = 15
                 if "panel_opacity" not in settings:
                     settings["panel_opacity"] = 35
+                if "screensaver_enabled" not in settings:
+                    settings["screensaver_enabled"] = True
+                if "screensaver_folder" not in settings:
+                    settings["screensaver_folder"] = "Family"
+                if "screensaver_idle_minutes" not in settings:
+                    settings["screensaver_idle_minutes"] = 5
+                if "screensaver_slide_seconds" not in settings:
+                    settings["screensaver_slide_seconds"] = 15
                 return settings
         except Exception:
             pass
     default_coords = f"{HOME_LAT}, {HOME_LON}" if (HOME_LAT != '0.0' or HOME_LON != '0.0') else ""
-    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "test_radar": False, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35}
+    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "test_radar": False, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35, "screensaver_enabled": True, "screensaver_folder": "Family", "screensaver_idle_minutes": 5, "screensaver_slide_seconds": 15}
 
 def save_bg_settings(new_settings):
     settings = load_bg_settings()
@@ -128,10 +139,14 @@ def get_radar_coordinates():
     except Exception:
         return 0.0, 0.0
 
-SCOPES = [
+CALENDAR_SCOPES = [
     'https://www.googleapis.com/auth/calendar.readonly',
     'https://www.googleapis.com/auth/calendar.events'
 ]
+DRIVE_SCOPES = [
+    'https://www.googleapis.com/auth/drive.readonly'
+]
+SCOPES = CALENDAR_SCOPES + DRIVE_SCOPES
 CALENDAR_SETTINGS_FILE = os.path.join(BASE_DIR, 'calendar_settings.json')
 
 def load_calendar_settings():
@@ -182,7 +197,7 @@ def get_events():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file, CALENDAR_SCOPES)
 
     # Auto-refresh the token if it expires
     if not creds or not creds.valid:
@@ -1084,6 +1099,168 @@ if MENU_SYNC_URL:
     print(f"[INFO] Started Menu Sync daemon thread ({MENU_SYNC_URL}, every {MENU_SYNC_INTERVAL_HOURS}h).")
 
 
+SCREENSAVER_SYNC_STATE = {
+    "needs_reauth": False,
+    "folder_found": True,
+    "last_sync": None,
+    "error": None
+}
+
+
+def _load_screensaver_manifest():
+    if os.path.exists(SCREENSAVER_MANIFEST_FILE):
+        try:
+            with open(SCREENSAVER_MANIFEST_FILE, 'r') as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+def _save_screensaver_manifest(manifest):
+    with open(SCREENSAVER_MANIFEST_FILE, 'w') as f:
+        json.dump(manifest, f, indent=2)
+
+
+def _get_cached_screensaver_photos():
+    manifest = _load_screensaver_manifest()
+    photos = []
+    for fid, info in manifest.items():
+        fname = info.get('filename') if isinstance(info, dict) else None
+        if fname and os.path.isfile(os.path.join(SCREENSAVER_CACHE_DIR, fname)):
+            photos.append(f"/static/screensaver_cache/{fname}")
+    return sorted(photos)
+
+
+def sync_screensaver_photos():
+    """Sync image files from the configured Google Drive root folder into SCREENSAVER_CACHE_DIR."""
+    settings = load_bg_settings()
+    if not settings.get('screensaver_enabled', True):
+        return _get_cached_screensaver_photos()
+
+    folder_name = (settings.get('screensaver_folder') or 'Family').strip() or 'Family'
+    token_file = os.path.join(BASE_DIR, 'token.json')
+    if not os.path.exists(token_file):
+        SCREENSAVER_SYNC_STATE.update({"needs_reauth": True, "error": "Missing token.json"})
+        return _get_cached_screensaver_photos()
+
+    try:
+        creds = Credentials.from_authorized_user_file(token_file)
+        if not creds.has_scopes(DRIVE_SCOPES):
+            SCREENSAVER_SYNC_STATE.update({
+                "needs_reauth": True,
+                "error": "Re-run get_token.py to grant Google Drive read access."
+            })
+            return _get_cached_screensaver_photos()
+        if creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+            with open(token_file, 'w') as token:
+                token.write(creds.to_json())
+
+        drive = build('drive', 'v3', credentials=creds)
+        safe_name = folder_name.replace("'", "\\'")
+        folder_res = drive.files().list(
+            q=f"name = '{safe_name}' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false",
+            spaces='drive',
+            fields='files(id, name)',
+            pageSize=5
+        ).execute()
+        folders = folder_res.get('files', [])
+        if not folders:
+            SCREENSAVER_SYNC_STATE.update({
+                "needs_reauth": False,
+                "folder_found": False,
+                "last_sync": datetime.datetime.now().isoformat(timespec='seconds'),
+                "error": f"Google Drive root folder '{folder_name}' not found."
+            })
+            return _get_cached_screensaver_photos()
+
+        folder_id = folders[0]['id']
+        files_res = drive.files().list(
+            q=f"'{folder_id}' in parents and mimeType contains 'image/' and trashed = false",
+            spaces='drive',
+            fields='files(id, name, mimeType, modifiedTime)',
+            pageSize=200
+        ).execute()
+        remote_files = files_res.get('files', [])
+
+        manifest = _load_screensaver_manifest()
+        new_manifest = {}
+        mime_ext_map = {
+            'image/jpeg': '.jpg',
+            'image/png': '.png',
+            'image/webp': '.webp',
+            'image/gif': '.gif',
+        }
+
+        for rf in remote_files:
+            fid = rf['id']
+            orig_name = rf.get('name', '')
+            _, ext = os.path.splitext(orig_name)
+            ext = ext.lower() if ext else mime_ext_map.get(rf.get('mimeType', ''), '.jpg')
+            if ext not in ('.jpg', '.jpeg', '.png', '.webp', '.gif'):
+                ext = '.jpg'
+            local_fname = f"{fid}{ext}"
+            local_path = os.path.join(SCREENSAVER_CACHE_DIR, local_fname)
+            mod_time = rf.get('modifiedTime', '')
+
+            existing = manifest.get(fid)
+            if existing and existing.get('modifiedTime') == mod_time and os.path.isfile(local_path):
+                new_manifest[fid] = existing
+                continue
+
+            media_bytes = drive.files().get_media(fileId=fid).execute()
+            with open(local_path, 'wb') as img_out:
+                img_out.write(media_bytes)
+            new_manifest[fid] = {
+                'name': orig_name,
+                'filename': local_fname,
+                'modifiedTime': mod_time
+            }
+
+        # Remove cached photos that were deleted from the Drive folder
+        keep_files = {info['filename'] for info in new_manifest.values()}
+        for old_fname in os.listdir(SCREENSAVER_CACHE_DIR):
+            if old_fname not in keep_files:
+                try:
+                    os.remove(os.path.join(SCREENSAVER_CACHE_DIR, old_fname))
+                except OSError:
+                    pass
+
+        _save_screensaver_manifest(new_manifest)
+        SCREENSAVER_SYNC_STATE.update({
+            "needs_reauth": False,
+            "folder_found": True,
+            "last_sync": datetime.datetime.now().isoformat(timespec='seconds'),
+            "error": None
+        })
+    except Exception as e:
+        SCREENSAVER_SYNC_STATE["error"] = str(e)
+        print(f"[Screensaver Sync Error]: {e}")
+    return _get_cached_screensaver_photos()
+
+
+def screensaver_sync_loop():
+    """Background daemon that syncs Google Drive Family photos every 30 minutes."""
+    lock_fh = None
+    if fcntl is not None:
+        try:
+            lock_fh = open('/tmp/familycenter_screensaver_sync.lock', 'w')
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+    time.sleep(8)
+    interval_sec = max(300, int(os.getenv('SCREENSAVER_POLL_MINUTES', '30')) * 60)
+    while True:
+        sync_screensaver_photos()
+        time.sleep(interval_sec)
+
+
+threading.Thread(target=screensaver_sync_loop, daemon=True).start()
+
+
 # ==========================================
 # FLASK ROUTES
 # ==========================================
@@ -1186,7 +1363,7 @@ def api_calendars():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file, CALENDAR_SCOPES)
 
     if not creds or not creds.valid:
         try:
@@ -1668,6 +1845,37 @@ def api_upload_entree_photo():
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/screensaver/photos', methods=['GET'])
+def api_screensaver_photos():
+    settings = load_bg_settings()
+    photos = _get_cached_screensaver_photos()
+    return jsonify({
+        "enabled": bool(settings.get("screensaver_enabled", True)),
+        "folder": settings.get("screensaver_folder", "Family"),
+        "idle_minutes": settings.get("screensaver_idle_minutes", 5),
+        "slide_seconds": settings.get("screensaver_slide_seconds", 15),
+        "photos": photos,
+        "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
+        "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
+        "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
+        "error": SCREENSAVER_SYNC_STATE.get("error")
+    })
+
+
+@app.route('/api/screensaver/sync', methods=['POST'])
+def api_screensaver_sync():
+    photos = sync_screensaver_photos()
+    return jsonify({
+        "status": "ok",
+        "count": len(photos),
+        "photos": photos,
+        "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
+        "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
+        "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
+        "error": SCREENSAVER_SYNC_STATE.get("error")
+    })
 
 
 if __name__ == '__main__':

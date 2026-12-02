@@ -1222,7 +1222,7 @@
 
                 <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">⚙️ Dashboard Settings (CONFIG)</h3>
                 <ul style="margin: 0; padding-left: 20px;">
-                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, and Memory Reload.</li>
+                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar &amp; Forecast Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, Family Photo Screensaver (auto-plays photos from Google Drive <code>Family</code> folder when idle; tap anywhere to dismiss), and Memory Reload.</li>
                     <li><strong>Backgrounds:</strong> Upload photos, delete (<strong>&times;</strong>) uploaded backgrounds, choose Pure Black / Default / custom photos, or enable timed rotation.</li>
                     <li><strong>School Activities &amp; Lunch Menu:</strong> Manage kids' Monday&ndash;Friday activities and upload monthly <code>menu.json</code> schedules.</li>
                     <li><strong>Entree Photos:</strong> Upload and match photos to school lunch entree names.</li>
@@ -1342,6 +1342,39 @@
                             <span id="panel-opacity-val" style="font-size: 1rem; font-weight: 700; color: #1a73e8; min-width: 45px; text-align: right;">35%</span>
                         </div>
                         <input type="range" id="panel-opacity-slider" min="10" max="100" value="35" step="1" oninput="applyPanelOpacity(this.value)" onchange="saveConfig()" style="width: 100%; margin-top: 6px; accent-color: #1a73e8; cursor: pointer;">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <strong style="color: #3c4043; font-size: 1.05rem;">Family Photo Screensaver</strong>
+                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Slideshow from Google Drive root folder when idle; tap to dismiss</div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="screensaver-enabled-toggle" onchange="saveConfig()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Drive Folder:
+                                <input type="text" id="screensaver-folder" value="Family" onchange="saveConfig()" style="width: 110px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Idle (Min):
+                                <input type="number" id="screensaver-idle-minutes" value="5" min="1" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Slide (Sec):
+                                <input type="number" id="screensaver-slide-seconds" value="15" min="3" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
+                        </div>
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                            <span id="screensaver-status" style="font-size: 0.82rem; color: #5f6368; font-weight: 600;">Checking Google Drive photos...</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" onclick="syncScreensaverNow()" style="padding: 5px 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">↻ Sync Drive</button>
+                                <button type="button" onclick="closeConfig(); startScreensaver();" style="padding: 5px 12px; background: #34a853; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">▶ Preview</button>
+                            </div>
+                        </div>
                     </div>
                     <div style="padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05); text-align: center;">
                         <button onclick="window.location.reload()" style="background: #ea4335; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.85rem; letter-spacing: 0.5px; width: 100%;">↻ Reload Dashboard (Clear Memory)</button>
@@ -1512,7 +1545,7 @@
     </div>
 
     <script>
-        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35 };
+        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35, screensaver_enabled: true, screensaver_folder: 'Family', screensaver_idle_minutes: 5, screensaver_slide_seconds: 15 };
         let currentBgIndex = 0;
         let bgRotationInterval = null;
         let currentRadarLat = {{ radar_lat | default(home_lat) | default(0.0) }};
@@ -1542,6 +1575,10 @@
                 if (bgConfig.radar_reset_interval === undefined) bgConfig.radar_reset_interval = 10;
                 if (bgConfig.schedule_reset_interval === undefined) bgConfig.schedule_reset_interval = 15;
                 if (bgConfig.panel_opacity === undefined) bgConfig.panel_opacity = 35;
+                if (bgConfig.screensaver_enabled === undefined) bgConfig.screensaver_enabled = true;
+                if (bgConfig.screensaver_folder === undefined) bgConfig.screensaver_folder = 'Family';
+                if (bgConfig.screensaver_idle_minutes === undefined) bgConfig.screensaver_idle_minutes = 5;
+                if (bgConfig.screensaver_slide_seconds === undefined) bgConfig.screensaver_slide_seconds = 15;
 
                 document.getElementById('rotate-toggle').checked = bgConfig.rotate;
                 document.getElementById('rotate-interval').value = bgConfig.interval || 300;
@@ -1561,6 +1598,16 @@
                 const slider = document.getElementById('panel-opacity-slider');
                 if (slider) slider.value = bgConfig.panel_opacity;
                 applyPanelOpacity(bgConfig.panel_opacity);
+
+                const ssToggle = document.getElementById('screensaver-enabled-toggle');
+                if (ssToggle) ssToggle.checked = Boolean(bgConfig.screensaver_enabled);
+                const ssFolder = document.getElementById('screensaver-folder');
+                if (ssFolder) ssFolder.value = bgConfig.screensaver_folder || 'Family';
+                const ssIdle = document.getElementById('screensaver-idle-minutes');
+                if (ssIdle) ssIdle.value = bgConfig.screensaver_idle_minutes || 5;
+                const ssSlide = document.getElementById('screensaver-slide-seconds');
+                if (ssSlide) ssSlide.value = bgConfig.screensaver_slide_seconds || 15;
+                if (typeof loadScreensaverPhotos === 'function') loadScreensaverPhotos();
 
                 renderThumbnails();
                 applyBackground();
@@ -1594,6 +1641,14 @@
             bgConfig.schedule_reset_interval = parseInt(document.getElementById('schedule-reset').value, 10) || 15;
             const opacityVal = parseInt(document.getElementById('panel-opacity-slider').value, 10);
             bgConfig.panel_opacity = isNaN(opacityVal) ? 35 : opacityVal;
+            const ssToggle = document.getElementById('screensaver-enabled-toggle');
+            bgConfig.screensaver_enabled = ssToggle ? ssToggle.checked : true;
+            const ssFolder = document.getElementById('screensaver-folder');
+            bgConfig.screensaver_folder = (ssFolder && ssFolder.value.trim()) ? ssFolder.value.trim() : 'Family';
+            const ssIdle = document.getElementById('screensaver-idle-minutes');
+            bgConfig.screensaver_idle_minutes = Math.max(1, parseInt(ssIdle ? ssIdle.value : '5', 10) || 5);
+            const ssSlide = document.getElementById('screensaver-slide-seconds');
+            bgConfig.screensaver_slide_seconds = Math.max(3, parseInt(ssSlide ? ssSlide.value : '15', 10) || 15);
 
             try {
                 await fetch('/api/bg-settings', {
@@ -1612,9 +1667,14 @@
                         radar_filter_mode: bgConfig.radar_filter_mode,
                         radar_reset_interval: bgConfig.radar_reset_interval,
                         schedule_reset_interval: bgConfig.schedule_reset_interval,
-                        panel_opacity: bgConfig.panel_opacity
+                        panel_opacity: bgConfig.panel_opacity,
+                        screensaver_enabled: bgConfig.screensaver_enabled,
+                        screensaver_folder: bgConfig.screensaver_folder,
+                        screensaver_idle_minutes: bgConfig.screensaver_idle_minutes,
+                        screensaver_slide_seconds: bgConfig.screensaver_slide_seconds
                     })
                 });
+                if (typeof resetScreensaverIdleTimer === 'function') resetScreensaverIdleTimer();
                 applyBackground();
                 toggleRadarView((backendShowRadar && bgConfig.enable_radar) || Boolean(bgConfig.test_radar));
                 toggleClothingView(bgConfig.enable_clothing);
@@ -3376,6 +3436,160 @@
         }
 
         loadLayout();
+    </script>
+
+    <div id="screensaver-overlay" style="display: none; position: fixed; inset: 0; background: #000000; z-index: 25000; cursor: pointer; align-items: center; justify-content: center; overflow: hidden;">
+        <img id="screensaver-img" src="" alt="Family Photo" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.8s ease-in-out; pointer-events: none; user-select: none;">
+        <div id="screensaver-clock" style="position: fixed; bottom: 20px; right: 28px; color: rgba(255,255,255,0.85); font-size: 2rem; font-weight: 800; text-shadow: 0 2px 10px rgba(0,0,0,0.85); pointer-events: none; letter-spacing: 0.5px;"></div>
+    </div>
+
+    <script>
+        let screensaverPhotos = [];
+        let screensaverIdx = 0;
+        let screensaverIdleTimer = null;
+        let screensaverSlideTimer = null;
+        let screensaverActive = false;
+
+        function updateScreensaverStatusText(data) {
+            const statusEl = document.getElementById('screensaver-status');
+            if (!statusEl || !data) return;
+            if (data.needs_reauth) {
+                statusEl.style.color = '#d93025';
+                statusEl.textContent = 'Re-run get_token.py to grant Google Drive read access.';
+            } else if (data.folder_found === false) {
+                statusEl.style.color = '#e37400';
+                statusEl.textContent = `Drive root folder "${data.folder || 'Family'}" not found.`;
+            } else if (data.error) {
+                statusEl.style.color = '#d93025';
+                statusEl.textContent = data.error;
+            } else {
+                const count = (data.photos || []).length;
+                statusEl.style.color = count > 0 ? '#188038' : '#5f6368';
+                statusEl.textContent = `${count} photo${count === 1 ? '' : 's'} synced from "${data.folder || 'Family'}"`;
+            }
+        }
+
+        async function loadScreensaverPhotos() {
+            try {
+                const res = await fetch('/api/screensaver/photos?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                screensaverPhotos = Array.isArray(data.photos) ? data.photos : [];
+                updateScreensaverStatusText(data);
+                resetScreensaverIdleTimer();
+            } catch (e) { console.error('Failed to load screensaver photos', e); }
+        }
+
+        async function syncScreensaverNow() {
+            const statusEl = document.getElementById('screensaver-status');
+            if (statusEl) {
+                statusEl.style.color = '#1a73e8';
+                statusEl.textContent = 'Syncing from Google Drive...';
+            }
+            try {
+                const res = await fetch('/api/screensaver/sync', { method: 'POST' });
+                const data = await res.json();
+                screensaverPhotos = Array.isArray(data.photos) ? data.photos : [];
+                updateScreensaverStatusText({ ...data, folder: bgConfig.screensaver_folder || 'Family' });
+                resetScreensaverIdleTimer();
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#d93025';
+                    statusEl.textContent = 'Drive sync failed.';
+                }
+            }
+        }
+
+        function _isScreensaverBlocked() {
+            if (document.body.classList.contains('layout-editing')) return true;
+            const radarPanel = document.getElementById('radar-panel');
+            if (radarPanel && radarPanel.classList.contains('fullscreen-radar')) return true;
+            const modals = document.querySelectorAll('.modal-overlay');
+            for (const m of modals) {
+                if (m.style.display === 'flex' || m.style.display === 'block') return true;
+            }
+            return false;
+        }
+
+        function _showNextScreensaverSlide() {
+            const img = document.getElementById('screensaver-img');
+            const clk = document.getElementById('screensaver-clock');
+            if (clk) {
+                const now = new Date();
+                let h = now.getHours();
+                const m = String(now.getMinutes()).padStart(2, '0');
+                const ampm = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                clk.textContent = `${h}:${m} ${ampm}`;
+            }
+            if (!img || screensaverPhotos.length === 0) return;
+            const src = screensaverPhotos[screensaverIdx % screensaverPhotos.length];
+            screensaverIdx = (screensaverIdx + 1) % screensaverPhotos.length;
+            img.style.opacity = '0';
+            setTimeout(() => {
+                img.onload = () => { img.style.opacity = '1'; };
+                img.src = src;
+            }, 300);
+        }
+
+        function startScreensaver() {
+            if (screensaverPhotos.length === 0) {
+                const statusEl = document.getElementById('screensaver-status');
+                if (statusEl) {
+                    statusEl.style.color = '#e37400';
+                    statusEl.textContent = 'Add photos to your Drive "Family" folder and sync first.';
+                }
+                return;
+            }
+            const overlay = document.getElementById('screensaver-overlay');
+            if (!overlay) return;
+            clearTimeout(screensaverIdleTimer);
+            clearInterval(screensaverSlideTimer);
+            screensaverActive = true;
+            screensaverIdx = Math.floor(Math.random() * screensaverPhotos.length);
+            overlay.style.display = 'flex';
+            _showNextScreensaverSlide();
+            const slideMs = Math.max(3, parseInt(bgConfig.screensaver_slide_seconds, 10) || 15) * 1000;
+            screensaverSlideTimer = setInterval(_showNextScreensaverSlide, slideMs);
+        }
+
+        function stopScreensaver(e) {
+            if (screensaverActive && e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            screensaverActive = false;
+            clearInterval(screensaverSlideTimer);
+            const overlay = document.getElementById('screensaver-overlay');
+            if (overlay) overlay.style.display = 'none';
+            resetScreensaverIdleTimer();
+        }
+
+        function resetScreensaverIdleTimer() {
+            clearTimeout(screensaverIdleTimer);
+            if (screensaverActive || bgConfig.screensaver_enabled === false || screensaverPhotos.length === 0) return;
+            const idleMins = parseInt(bgConfig.screensaver_idle_minutes, 10);
+            if (isNaN(idleMins) || idleMins <= 0) return;
+            screensaverIdleTimer = setTimeout(() => {
+                if (!_isScreensaverBlocked()) {
+                    startScreensaver();
+                } else {
+                    resetScreensaverIdleTimer();
+                }
+            }, idleMins * 60000);
+        }
+
+        ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
+            window.addEventListener(evt, (e) => {
+                if (screensaverActive) {
+                    stopScreensaver(e);
+                } else {
+                    resetScreensaverIdleTimer();
+                }
+            }, true);
+        });
+
+        loadScreensaverPhotos();
+        setInterval(loadScreensaverPhotos, 15 * 60 * 1000);
     </script>
 </body>
 </html>
