@@ -277,27 +277,52 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            padding: 16px;
+            gap: 8px;
+            padding: 14px 16px;
             text-align: center;
         }
-        #widget-temp .temp-primary,
-        #widget-temp .temp-secondary {
+        #widget-temp .temp-pair {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+        }
+        #widget-temp .temp-stat {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
         }
+        #widget-temp .temp-stat-label {
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #000000;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        #widget-temp .temp-stat-value {
+            font-size: clamp(2.8rem, 4.2vw, 4rem);
+            font-weight: 800;
+            color: #000000;
+            line-height: 1;
+        }
+        #widget-temp .temp-humidity {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #000000;
+            letter-spacing: 0.5px;
+        }
         #widget-temp.temp-horizontal {
+            padding: 12px 20px;
+            gap: 6px;
+        }
+        #widget-temp.temp-horizontal .temp-pair {
             flex-direction: row;
             justify-content: space-evenly;
             gap: 18px;
-            padding: 12px 20px;
-        }
-        #widget-temp.temp-horizontal .temp-secondary {
-            align-items: flex-start;
-            text-align: left;
-            gap: 4px;
         }
         #forecast-modal-grid {
             display: grid;
@@ -891,24 +916,27 @@
                 <div class="grid-stack-item-content widget-shell">
                     <button type="button" class="widget-remove-btn" onclick="removeWidget('temp')">×</button>
                     <div class="panel" id="widget-temp">
-                        <div class="temp-primary">
-                            <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;">Right Now</div>
-                            <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
-                                {% if weather and weather.current_temp is not none %}
-                                    {{ weather.current_temp }}&deg;
-                                {% else %}
-                                    --&deg;
-                                {% endif %}
+                        <div class="temp-pair">
+                            <div class="temp-stat">
+                                <div class="temp-stat-label">Right Now</div>
+                                <div class="temp-stat-value">
+                                    {% if weather and weather.current_temp is not none %}
+                                        {{ weather.current_temp }}&deg;
+                                    {% else %}
+                                        --&deg;
+                                    {% endif %}
+                                </div>
                             </div>
-                        </div>
-                        <div class="temp-secondary">
                             {% if weather and weather.feels_like is not none %}
-                                <div style="font-size: 0.95rem; font-weight: 800; color: #000000; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
-                            {% endif %}
-                            {% if weather and weather.humidity is not none %}
-                                <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 2px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
+                            <div class="temp-stat">
+                                <div class="temp-stat-label">Feels Like</div>
+                                <div class="temp-stat-value">{{ weather.feels_like }}&deg;</div>
+                            </div>
                             {% endif %}
                         </div>
+                        {% if weather and weather.humidity is not none %}
+                            <div class="temp-humidity">Humidity {{ weather.humidity }}%</div>
+                        {% endif %}
                     </div>
                 </div>
             </div>
