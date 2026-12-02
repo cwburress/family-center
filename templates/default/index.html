@@ -202,8 +202,18 @@
         }
         #widget-forecast .forecast-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             height: 100%;
+        }
+        #widget-forecast .day-column {
+            min-width: 0;
+            overflow: hidden;
+        }
+        #widget-forecast .temp-number {
+            font-size: clamp(1.7rem, 2.2vw, 2.8rem);
+        }
+        #widget-forecast .temp-slash {
+            font-size: clamp(1.9rem, 2.5vw, 3.2rem);
         }
         #widget-forecast { cursor: pointer; }
         #forecast-modal-grid {
@@ -691,6 +701,7 @@
                     <option value="">Saved Layouts...</option>
                 </select>
                 <button type="button" class="lt-btn" onclick="loadSelectedPreset()">Load</button>
+                <button type="button" class="lt-btn" onclick="deleteSelectedPreset()" title="Delete selected layout" style="background:rgba(234,67,53,0.28);border-color:rgba(234,67,53,0.7);">🗑️</button>
                 <button type="button" class="lt-btn" onclick="saveAsPreset()">Save Preset</button>
                 <button type="button" class="lt-btn" onclick="resetDefaultLayout()">↺ Default</button>
                 <button type="button" class="lt-btn" onclick="cancelLayoutEdit()">✕ Cancel</button>
@@ -2781,7 +2792,7 @@
             if (!fc) return;
             const w = fc.clientWidth;
             if (!w) return;
-            const fitCount = Math.max(1, Math.min(5, Math.floor((w - 20) / 185)));
+            const fitCount = Math.max(1, Math.min(5, Math.floor((w - 24) / 245)));
             const cols = fc.querySelectorAll('.day-column');
             cols.forEach((col, idx) => {
                 col.style.display = idx < fitCount ? 'flex' : 'none';
@@ -2792,11 +2803,12 @@
         const fcEl = document.getElementById('widget-forecast');
         if (fcEl) forecastObserver.observe(fcEl);
 
-        grid.on('change resizestop dragstop', () => {
+        grid.on('change resize resizestop dragstop', () => {
+            fitForecastDays();
             setTimeout(() => {
                 if (map) map.invalidateSize();
                 fitForecastDays();
-            }, 150);
+            }, 100);
         });
 
         window.addEventListener('resize', () => {
@@ -3017,13 +3029,22 @@
         async function saveAsPreset() {
             if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
             else savedNormalLayout = currentGridItems();
-            const name = (window.prompt("Name this saved layout (e.g. Main, Game Day):") || "").trim();
+
+            let n = 1;
+            while (savedPresetsCache[`Layout ${n}`]) n++;
+            const defaultName = `Layout ${n}`;
+            const name = (window.prompt("Name this saved layout:", defaultName) || "").trim();
             if (!name) return;
             try {
                 const res = await fetch('/api/layout/presets', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, action: 'save', normal: savedNormalLayout, radar_active: savedRadarLayout })
+                    body: JSON.stringify({
+                        name,
+                        action: 'save',
+                        normal: savedNormalLayout,
+                        radar_active: savedRadarLayout
+                    })
                 });
                 const data = await res.json();
                 if (data.normal) {
@@ -3033,6 +3054,20 @@
                     document.getElementById('lt-preset-select').value = name;
                 }
             } catch (e) { console.error("Failed to save preset", e); }
+        }
+
+        async function deleteSelectedPreset() {
+            const name = document.getElementById('lt-preset-select').value;
+            if (!name || !confirm(`Delete saved layout "${name}"?`)) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                const data = await res.json();
+                if (data.presets) renderPresetsDropdown(data.presets);
+            } catch (e) { console.error("Failed to delete preset", e); }
         }
 
         async function loadSelectedPreset() {
