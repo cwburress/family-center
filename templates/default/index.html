@@ -2592,24 +2592,28 @@
 
         let currentRadarShouldShow = false;
         function toggleRadarView(show) {
-            const radarPanel = document.getElementById('radar-panel');
-            if (!radarPanel) return;
-
             currentRadarShouldShow = Boolean((show && (bgConfig.enable_radar !== false)) || bgConfig.test_radar);
+
+            if (typeof applyActiveModeLayout === 'function' && !document.body.classList.contains('layout-editing')) {
+                applyActiveModeLayout();
+            }
+
+            const radarPanel = document.getElementById('radar-panel')
+                || (typeof widgetTemplates !== 'undefined' && widgetTemplates.radar
+                    ? widgetTemplates.radar.querySelector('#radar-panel')
+                    : null);
+            if (!radarPanel) return;
 
             if (currentRadarShouldShow) {
                 radarPanel.style.display = 'block';
                 if (!mapInitialized) {
                     initRadar();
+                    setTimeout(() => { if (map) map.invalidateSize(); }, 200);
                 } else {
                     setTimeout(() => { if (map) map.invalidateSize(); }, 100);
                 }
             } else {
                 radarPanel.style.display = 'none';
-            }
-
-            if (typeof applyActiveModeLayout === 'function' && !document.body.classList.contains('layout-editing')) {
-                applyActiveModeLayout();
             }
         }
 
