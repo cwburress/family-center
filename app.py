@@ -1187,7 +1187,7 @@ def sync_screensaver_photos():
 
         folder_id = folders[0]['id']
         files_res = drive.files().list(
-            q=f"'{folder_id}' in parents and mimeType contains 'image/' and trashed = false",
+            q=f"'{folder_id}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false",
             spaces='drive',
             fields='files(id, name, mimeType, modifiedTime)',
             pageSize=200
@@ -1201,16 +1201,27 @@ def sync_screensaver_photos():
             'image/png': '.png',
             'image/webp': '.webp',
             'image/gif': '.gif',
+            'image/heic': '.heic',
+            'image/heif': '.heif',
+            'image/bmp': '.bmp',
+            'image/tiff': '.tiff',
         }
+        browser_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+        apple_convert_exts = {'.heic', '.heif', '.bmp', '.tif', '.tiff'}
 
         for rf in remote_files:
             fid = rf['id']
             orig_name = rf.get('name', '')
-            _, ext = os.path.splitext(orig_name)
-            ext = ext.lower() if ext else mime_ext_map.get(rf.get('mimeType', ''), '.jpg')
-            if ext not in ('.jpg', '.jpeg', '.png', '.webp', '.gif'):
-                ext = '.jpg'
-            local_fname = f"{fid}{ext}"
+            mime_type = (rf.get('mimeType') or '').lower()
+            _, raw_ext = os.path.splitext(orig_name)
+            raw_ext = raw_ext.lower()
+            if not mime_type.startswith('image/') and raw_ext not in (browser_exts | apple_convert_exts):
+                continue
+
+            ext = raw_ext or mime_ext_map.get(mime_type, '.jpg')
+            needs_convert = ext in apple_convert_exts
+            target_ext = '.jpg' if needs_convert or ext not in browser_exts else ext
+            local_fname = f"{fid}{target_ext}"
             local_path = os.path.join(SCREENSAVER_CACHE_DIR, local_fname)
             mod_time = rf.get('modifiedTime', '')
 
@@ -1220,8 +1231,24 @@ def sync_screensaver_photos():
                 continue
 
             media_bytes = drive.files().get_media(fileId=fid).execute()
-            with open(local_path, 'wb') as img_out:
-                img_out.write(media_bytes)
+            if needs_convert:
+                try:
+                    import io
+                    from PIL import Image, ImageOps
+                    try:
+                        import pillow_heif
+                        pillow_heif.register_heif_opener()
+                    except ImportError:
+                        pass
+                    with Image.open(io.BytesIO(media_bytes)) as im:
+                        im = ImageOps.exif_transpose(im).convert('RGB')
+                        im.save(local_path, format='JPEG', quality=92)
+                except Exception as conv_err:
+                    print(f"[Screensaver Convert Error] {orig_name}: {conv_err}")
+                    continue
+            else:
+                with open(local_path, 'wb') as img_out:
+                    img_out.write(media_bytes)
             new_manifest[fid] = {
                 'name': orig_name,
                 'filename': local_fname,
