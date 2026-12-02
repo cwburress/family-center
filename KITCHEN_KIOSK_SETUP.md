@@ -69,7 +69,7 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
    ```
    - Place your Google OAuth `credentials.json` in `~/family_center/`.
    - Run `./venv/bin/python get_token.py` (or `auth_calendar.bat` on Windows and copy `token.json` over) to authorize Google Calendar and generate `token.json`.
-   - Copy `menu.sample.json` → `menu.json` and `activity.sample.json` → `activity.json` if starting fresh.
+   - Copy `menu.sample.json` → `menu.json` and `activity.sample.json` → `activity.json` if starting fresh (or set `MENU_SYNC_URL=https://www.swadofel.com/menu.json` in `.env` to auto-sync the school lunch menu daily with no manual uploads).
 
 3. **Create the `systemd` service** (`/etc/systemd/system/familycenter.service`):
    ```ini

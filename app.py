@@ -5,6 +5,10 @@ import re
 import requests
 import threading
 import time
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 from zoneinfo import ZoneInfo
 from flask import Flask, render_template, request, jsonify
 from werkzeug.utils import secure_filename
@@ -864,6 +868,76 @@ if os.getenv('AUTO_LOCATION_ENABLED', 'false').lower() in ('true', '1', 'yes'):
     except Exception as e:
         print(f"[WARNING] Failed to start Location Resolver daemon: {e}")
 
+def _validate_menu_entries(menu_data):
+    """Validate and normalize {YYYY-MM-DD: {entrees, sides}} entries from a menu dict."""
+    if not isinstance(menu_data, dict):
+        return {}
+    date_pattern = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+    valid_entries = {}
+    for k, v in menu_data.items():
+        if not isinstance(k, str) or not date_pattern.match(k.strip()):
+            continue
+        if not isinstance(v, dict):
+            continue
+        entrees = v.get('entrees', [])
+        sides = v.get('sides', [])
+        if not isinstance(entrees, list):
+            entrees = [str(entrees)]
+        if not isinstance(sides, list):
+            sides = [str(sides)]
+        valid_entries[k.strip()] = {
+            "entrees": entrees,
+            "sides": sides
+        }
+    return valid_entries
+
+
+def sync_remote_menu():
+    """Fetch MENU_SYNC_URL and merge any new or updated menu dates into MENU_FILE."""
+    if not MENU_SYNC_URL:
+        return False
+    try:
+        resp = requests.get(MENU_SYNC_URL, timeout=15)
+        resp.raise_for_status()
+        payload = resp.json()
+        valid_entries = _validate_menu_entries(payload)
+        if not valid_entries:
+            print(f"[Menu Sync] No valid entries returned from {MENU_SYNC_URL}")
+            return False
+        current = load_menu()
+        changed = any(current.get(k) != v for k, v in valid_entries.items())
+        if changed:
+            save_menu(valid_entries, merge=True)
+            print(f"[Menu Sync] Synced {len(valid_entries)} days from {MENU_SYNC_URL}")
+        return True
+    except Exception as e:
+        print(f"[Menu Sync Error]: {e}")
+        return False
+
+
+def menu_sync_loop():
+    """Background daemon that syncs MENU_SYNC_URL on startup and every 24h (single Gunicorn worker)."""
+    lock_fh = None
+    if fcntl is not None:
+        try:
+            lock_fh = open('/tmp/familycenter_menu_sync.lock', 'w')
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+    time.sleep(5)
+    interval_sec = max(300, int(MENU_SYNC_INTERVAL_HOURS * 3600))
+    while True:
+        sync_remote_menu()
+        time.sleep(interval_sec)
+
+
+MENU_SYNC_URL = os.getenv('MENU_SYNC_URL', '').strip()
+MENU_SYNC_INTERVAL_HOURS = float(os.getenv('MENU_SYNC_INTERVAL_HOURS', '24'))
+if MENU_SYNC_URL:
+    threading.Thread(target=menu_sync_loop, daemon=True).start()
+    print(f"[INFO] Started Menu Sync daemon thread ({MENU_SYNC_URL}, every {MENU_SYNC_INTERVAL_HOURS}h).")
+
+
 # ==========================================
 # FLASK ROUTES
 # ==========================================
@@ -1372,24 +1446,7 @@ def api_upload_menu():
         if not isinstance(menu_data, dict):
             return jsonify({"error": "Root element must be a JSON object mapping date strings to meals"}), 400
 
-        # Validate entries
-        date_pattern = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-        valid_entries = {}
-        for k, v in menu_data.items():
-            if not isinstance(k, str) or not date_pattern.match(k.strip()):
-                continue
-            if not isinstance(v, dict):
-                continue
-            entrees = v.get('entrees', [])
-            sides = v.get('sides', [])
-            if not isinstance(entrees, list):
-                entrees = [str(entrees)]
-            if not isinstance(sides, list):
-                sides = [str(sides)]
-            valid_entries[k.strip()] = {
-                "entrees": entrees,
-                "sides": sides
-            }
+        valid_entries = _validate_menu_entries(menu_data)
 
         if not valid_entries:
             return jsonify({"error": "No valid meal date entries found (expected keys formatted as YYYY-MM-DD)"}), 400
