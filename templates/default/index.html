@@ -206,6 +206,27 @@
             height: 100%;
         }
         #widget-forecast { cursor: pointer; }
+        #forecast-modal-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        #forecast-modal-grid .day-column {
+            min-width: 0;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 16px 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+        #forecast-modal-grid .temp-number {
+            font-size: clamp(1.8rem, 2.4vw, 2.6rem);
+        }
+        #forecast-modal-grid .temp-slash {
+            font-size: clamp(2rem, 2.6vw, 2.8rem);
+        }
         
         .thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 15px; max-height: 250px; overflow-y: auto; padding-right: 5px; }
         .thumb-item { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; cursor: pointer; border: 5px solid transparent; transition: border-color 0.2s, transform 0.2s; }
@@ -927,7 +948,7 @@
     </div>
 
     <div id="forecast-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
-        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 1100px; width: 92%; padding: 24px;">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 1280px; width: 94%; padding: 24px; box-sizing: border-box;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 18px;">
                 <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">5-Day Forecast</h2>
                 <button onclick="document.getElementById('forecast-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
