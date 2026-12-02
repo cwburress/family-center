@@ -1127,7 +1127,7 @@
 
                 <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">⚙️ Dashboard Settings (CONFIG)</h3>
                 <ul style="margin: 0; padding-left: 20px;">
-                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, and Memory Reload.</li>
+                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, and Memory Reload.</li>
                     <li><strong>Backgrounds:</strong> Upload photos, delete (<strong>&times;</strong>) uploaded backgrounds, choose Pure Black / Default / custom photos, or enable timed rotation.</li>
                     <li><strong>School Activities &amp; Lunch Menu:</strong> Manage kids' Monday&ndash;Friday activities and upload monthly <code>menu.json</code> schedules.</li>
                     <li><strong>Entree Photos:</strong> Upload and match photos to school lunch entree names.</li>
@@ -1164,6 +1164,16 @@
                         </div>
                         <label class="switch">
                             <input type="checkbox" id="enable-radar-toggle" onchange="saveConfig()">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div>
+                            <strong style="color: #3c4043; font-size: 1.05rem;">Test Weather Radar</strong>
+                            <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Force radar visible on screen to verify layout and map rendering</div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="test-radar-toggle" onchange="saveConfig()">
                             <span class="slider"></span>
                         </label>
                     </div>
@@ -1401,7 +1411,7 @@
     <div id="blackout-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #000; z-index: 20000; cursor: pointer;" onclick="snoozeBlackout()"></div>
 
     <script>
-        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35 };
+        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35 };
         let currentBgIndex = 0;
         let bgRotationInterval = null;
         let currentRadarLat = {{ radar_lat | default(home_lat) | default(0.0) }};
@@ -1422,6 +1432,7 @@
                 const res = await fetch('/api/bg-settings?t=' + Date.now(), { cache: 'no-store' });
                 bgConfig = await res.json();
                 if (bgConfig.enable_radar === undefined) bgConfig.enable_radar = true;
+                if (bgConfig.test_radar === undefined) bgConfig.test_radar = false;
                 if (bgConfig.enable_location_resolver === undefined) bgConfig.enable_location_resolver = true;
                 if (bgConfig.enable_clothing === undefined) bgConfig.enable_clothing = true;
                 if (bgConfig.radar_coords === undefined) bgConfig.radar_coords = "{{ radar_lat | default(home_lat) | default('') }}, {{ radar_lon | default(home_lon) | default('') }}".trim();
@@ -1434,6 +1445,8 @@
                 document.getElementById('rotate-toggle').checked = bgConfig.rotate;
                 document.getElementById('rotate-interval').value = bgConfig.interval || 300;
                 document.getElementById('enable-radar-toggle').checked = bgConfig.enable_radar;
+                const testRadarToggle = document.getElementById('test-radar-toggle');
+                if (testRadarToggle) testRadarToggle.checked = Boolean(bgConfig.test_radar);
                 document.getElementById('enable-location-resolver-toggle').checked = bgConfig.enable_location_resolver;
                 document.getElementById('enable-clothing-toggle').checked = bgConfig.enable_clothing;
                 const coordsInput = document.getElementById('radar-coords');
@@ -1450,7 +1463,7 @@
 
                 renderThumbnails();
                 applyBackground();
-                toggleRadarView(backendShowRadar && bgConfig.enable_radar);
+                toggleRadarView((backendShowRadar && bgConfig.enable_radar) || Boolean(bgConfig.test_radar));
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
                 if (typeof resetScheduleScrollTimer === 'function') {
@@ -1464,6 +1477,8 @@
             bgConfig.rotate = document.getElementById('rotate-toggle').checked;
             bgConfig.interval = parseInt(document.getElementById('rotate-interval').value, 10) || 300;
             bgConfig.enable_radar = document.getElementById('enable-radar-toggle').checked;
+            const testRadarToggle = document.getElementById('test-radar-toggle');
+            bgConfig.test_radar = testRadarToggle ? testRadarToggle.checked : false;
             bgConfig.enable_location_resolver = document.getElementById('enable-location-resolver-toggle').checked;
             bgConfig.enable_clothing = document.getElementById('enable-clothing-toggle').checked;
             const coordsInput = document.getElementById('radar-coords');
@@ -1488,6 +1503,7 @@
                         interval: bgConfig.interval, 
                         selected: bgConfig.selected, 
                         enable_radar: bgConfig.enable_radar,
+                        test_radar: bgConfig.test_radar,
                         enable_location_resolver: bgConfig.enable_location_resolver,
                         enable_clothing: bgConfig.enable_clothing,
                         radar_coords: bgConfig.radar_coords,
@@ -1499,7 +1515,7 @@
                     })
                 });
                 applyBackground();
-                toggleRadarView(backendShowRadar && bgConfig.enable_radar);
+                toggleRadarView((backendShowRadar && bgConfig.enable_radar) || Boolean(bgConfig.test_radar));
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
                 if (typeof resetScheduleScrollTimer === 'function') {
@@ -2236,7 +2252,7 @@
                         const newRadarEl = doc.getElementById('radar-panel');
                         const currentlyHasRadar = radarEl && radarEl.style.display !== 'none';
                         const newBackendHasRadar = newRadarEl && newRadarEl.style.display !== 'none';
-                        const newHasRadar = (bgConfig.enable_radar !== false) && newBackendHasRadar;
+                        const newHasRadar = ((bgConfig.enable_radar !== false) && newBackendHasRadar) || Boolean(bgConfig.test_radar);
                         
                         if (currentlyHasRadar !== newHasRadar) {
                             toggleRadarView(newHasRadar);
@@ -2579,7 +2595,7 @@
             const radarPanel = document.getElementById('radar-panel');
             if (!radarPanel) return;
 
-            currentRadarShouldShow = Boolean(show && (bgConfig.enable_radar !== false));
+            currentRadarShouldShow = Boolean((show && (bgConfig.enable_radar !== false)) || bgConfig.test_radar);
 
             if (currentRadarShouldShow) {
                 radarPanel.style.display = 'block';
@@ -2764,7 +2780,7 @@
         }
 
         // Initialize state on page load based on backend Jinja variables and config
-        if (backendShowRadar && (bgConfig.enable_radar !== false)) {
+        if ((backendShowRadar && (bgConfig.enable_radar !== false)) || bgConfig.test_radar) {
             toggleRadarView(true);
         } else {
             toggleRadarView(false);
