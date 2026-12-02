@@ -1451,8 +1451,6 @@
         </div>
     </div>
 
-    <div id="blackout-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #000; z-index: 20000; cursor: pointer;" onclick="snoozeBlackout()"></div>
-
     <script>
         let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35 };
         let currentBgIndex = 0;
@@ -2197,12 +2195,6 @@
     <script>
         const clockEl = document.getElementById('live-clock');
 
-        function snoozeBlackout() {
-            // Snooze the blackout for 5 minutes (300,000 ms) and persist across page reloads
-            sessionStorage.setItem('blackoutSnoozeUntil', Date.now() + 300000);
-            document.getElementById('blackout-overlay').style.display = 'none';
-        }
-
         function updateClock() {
             const now = new Date();
             let hours = now.getHours();
@@ -2211,21 +2203,6 @@
             const displayHours = hours % 12 ? hours % 12 : 12; 
             const displayMinutes = minutes < 10 ? '0' + minutes : minutes;
             clockEl.innerHTML = displayHours + ':' + displayMinutes + '<span>' + ampm + '</span>';
-
-            // Nighttime Blackout Logic (10:00 PM to 6:00 AM)
-            const blackoutOverlay = document.getElementById('blackout-overlay');
-            const snoozeUntil = parseInt(sessionStorage.getItem('blackoutSnoozeUntil') || '0', 10);
-            
-            // Wake the screen if snoozed
-            if ((hours >= 22 || hours < 6) && Date.now() > snoozeUntil) {
-                if (blackoutOverlay.style.display !== 'block') {
-                    blackoutOverlay.style.display = 'block';
-                }
-            } else {
-                if (blackoutOverlay.style.display !== 'none') {
-                    blackoutOverlay.style.display = 'none';
-                }
-            }
         }
         
         // Capture initial backend state
