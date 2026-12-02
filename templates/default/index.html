@@ -580,13 +580,24 @@
         .radar-box { padding: 0; overflow: hidden; position: relative; transition: all 0.3s ease; }
         
         .fullscreen-radar {
-            position: absolute !important;
-            top: 0;
-            left: 0;
-            width: 100% !important;
-            height: 100% !important;
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            border-radius: 0 !important;
             z-index: 9999 !important;
-            /* Border and border-radius are naturally inherited from the base .panel class */
+        }
+        .grid-stack-item.radar-fullscreen-item {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            transform: none !important;
+            z-index: 9999 !important;
+        }
+        .grid-stack-item.radar-fullscreen-item > .grid-stack-item-content {
+            inset: 0 !important;
         }
 
         .forecast-wrapper {
@@ -2627,19 +2638,23 @@
             map = L.map('radar-container', {
                 center: [currentRadarLat, currentRadarLon],
                 zoom: defaultZoom,
-                zoomControl: false,       // We will manually add this to position it
-                dragging: true,           
-                scrollWheelZoom: true,    // Enable scroll wheel zooming
-                attributionControl: false 
+                zoomControl: false,
+                dragging: true,
+                touchZoom: true,
+                tap: true,
+                tapTolerance: 15,
+                scrollWheelZoom: true,
+                attributionControl: false
             });
-
-            // Add tiny +/- zoom controls to the top right
-            L.control.zoom({ position: 'topright' }).addTo(map);
 
             // Toggle fullscreen when tapping the map
             map.on('click', function() {
+                if (document.body.classList.contains('layout-editing')) return;
                 const radarPanel = document.getElementById('radar-panel');
-                radarPanel.classList.toggle('fullscreen-radar');
+                if (!radarPanel) return;
+                const isFull = radarPanel.classList.toggle('fullscreen-radar');
+                const gsItem = radarPanel.closest('.grid-stack-item');
+                if (gsItem) gsItem.classList.toggle('radar-fullscreen-item', isFull);
                 
                 // Force Leaflet to redraw tiles to fill the new screen dimensions
                 setTimeout(() => { map.invalidateSize(); }, 350);
