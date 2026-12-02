@@ -474,7 +474,7 @@ def get_active_alerts(headers):
 
 def get_radar_sweep_status():
     # Uses IEM Mesonet API to check sweep gaps for the local NWS radar
-    radar_id = os.getenv('RADAR_ID', 'SRX') # Default to KSRX (Fort Smith/Alma)
+    radar_id = os.getenv('RADAR_ID', 'SRX')
     end_dt = datetime.datetime.now(datetime.timezone.utc)
     start_dt = end_dt - datetime.timedelta(hours=2)
     
@@ -1356,7 +1356,8 @@ def index():
         ui_refresh=UI_REFRESH,
         radar_enabled=radar_enabled,
         clothing_enabled=is_clothing_enabled(),
-        entree_images=load_entree_images()
+        entree_images=load_entree_images(),
+        has_basketball_sync=bool(sync_basketball_games and os.path.exists(os.path.join(BASE_DIR, 'basketball_config.json')))
     )
 
 @app.route('/api/calendars', methods=['GET', 'POST'])
@@ -1452,7 +1453,8 @@ def api_calendars():
             "status": "success",
             "calendars": calendars,
             "selected_calendar_ids": list(selected_ids),
-            "basketball_sync_minutes": basketball_sync_minutes
+            "basketball_sync_minutes": basketball_sync_minutes,
+            "has_basketball_sync": bool(sync_basketball_games and os.path.exists(os.path.join(BASE_DIR, 'basketball_config.json')))
         })
     except Exception as e:
         err_str = str(e)

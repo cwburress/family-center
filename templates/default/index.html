@@ -1226,7 +1226,7 @@
                     <li><strong>Backgrounds:</strong> Upload photos, delete (<strong>&times;</strong>) uploaded backgrounds, choose Pure Black / Default / custom photos, or enable timed rotation.</li>
                     <li><strong>School Activities &amp; Lunch Menu:</strong> Manage kids' Monday&ndash;Friday activities and upload monthly <code>menu.json</code> schedules.</li>
                     <li><strong>Entree Photos:</strong> Upload and match photos to school lunch entree names.</li>
-                    <li><strong>Calendars:</strong> Choose which Google Calendars to display and configure automated Basketball Schedule Sync.</li>
+                    <li><strong>Calendars:</strong> Choose which calendars from your Google account to display on the dashboard.</li>
                 </ul>
             </div>
         </div>
@@ -1533,9 +1533,11 @@
                             </div>
                         </div>
                         <div style="display: flex; gap: 8px;">
-                            <button type="button" onclick="triggerBasketballSync()" id="sync-basketball-btn" style="padding: 6px 12px; background: #fff; border: 1px solid #f59e0b; color: #b45309; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);" title="Sync Kiki & Claire basketball schedules into Google Family Calendar">
+                            {% if has_basketball_sync %}
+                            <button type="button" onclick="triggerBasketballSync()" id="sync-basketball-btn" style="padding: 6px 12px; background: #fff; border: 1px solid #f59e0b; color: #b45309; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);" title="Sync configured basketball schedules into your Google Calendar">
                                 🏀 Sync Basketball
                             </button>
+                            {% endif %}
                             <button type="button" onclick="loadCalendarsConfig(true)" style="padding: 6px 12px; background: #fff; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 🔄 Refresh List
                             </button>
@@ -1545,6 +1547,7 @@
                     <!-- Notice banner -->
                     <div id="calendar-sync-notice" style="display: none; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; line-height: 1.4;"></div>
 
+                    {% if has_basketball_sync %}
                     <!-- Basketball auto-sync interval setting -->
                     <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px;">
                         <div>
@@ -1561,6 +1564,7 @@
                             <span style="font-size: 0.85rem; color: #5f6368; font-weight: 500;">min</span>
                         </div>
                     </div>
+                    {% endif %}
 
                     <!-- Calendars list -->
                     <div id="calendar-list-container" style="display: flex; flex-direction: column; gap: 10px; margin-top: 6px;">
