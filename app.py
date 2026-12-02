@@ -103,11 +103,13 @@ def load_bg_settings():
                     settings["monitor_on_time"] = "06:00"
                 if "monitor_idle_minutes" not in settings:
                     settings["monitor_idle_minutes"] = 5
+                if "auto_update_enabled" not in settings:
+                    settings["auto_update_enabled"] = True
                 return settings
         except Exception:
             pass
     default_coords = f"{HOME_LAT}, {HOME_LON}" if (HOME_LAT != '0.0' or HOME_LON != '0.0') else ""
-    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "test_radar": False, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35, "screensaver_enabled": True, "screensaver_folder": "Family", "screensaver_idle_minutes": 5, "screensaver_slide_seconds": 15, "monitor_sleep_enabled": True, "monitor_off_time": "22:00", "monitor_on_time": "06:00", "monitor_idle_minutes": 5}
+    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "test_radar": False, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35, "screensaver_enabled": True, "screensaver_folder": "Family", "screensaver_idle_minutes": 5, "screensaver_slide_seconds": 15, "monitor_sleep_enabled": True, "monitor_off_time": "22:00", "monitor_on_time": "06:00", "monitor_idle_minutes": 5, "auto_update_enabled": True}
 
 def save_bg_settings(new_settings):
     settings = load_bg_settings()

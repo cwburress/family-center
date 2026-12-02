@@ -6,6 +6,13 @@ BRANCH="${AUTO_UPDATE_BRANCH:-main}"
 
 cd "$APP_DIR"
 
+if [ -f "$APP_DIR/bg_settings.json" ]; then
+  ENABLED="$(python3 -c 'import json; d=json.load(open("bg_settings.json")); print("1" if d.get("auto_update_enabled", True) else "0")' 2>/dev/null || echo "1")"
+  if [ "$ENABLED" = "0" ]; then
+    exit 0
+  fi
+fi
+
 git fetch origin "$BRANCH" --quiet
 LOCAL_SHA="$(git rev-parse HEAD)"
 REMOTE_SHA="$(git rev-parse "origin/$BRANCH")"
