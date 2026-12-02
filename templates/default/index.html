@@ -2638,6 +2638,8 @@
             map = L.map('radar-container', {
                 center: [currentRadarLat, currentRadarLon],
                 zoom: defaultZoom,
+                minZoom: 4,
+                maxZoom: 15,
                 zoomControl: false,
                 dragging: true,
                 touchZoom: true,
@@ -2687,9 +2689,13 @@
             });
 
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { 
-                attribution: '&copy; Esri' 
+                attribution: '&copy; Esri',
+                maxNativeZoom: 16,
+                maxZoom: 16
             }).addTo(map);
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+                maxNativeZoom: 16,
+                maxZoom: 16
             }).addTo(map);
 
             radarLayers = []; // Reference the global array
