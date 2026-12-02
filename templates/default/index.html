@@ -2725,8 +2725,15 @@
             float: true,
             animate: true,
             cellHeight: Math.max(40, Math.floor((window.innerHeight - 48) / 12)),
+            draggable: { cancel: '.widget-remove-btn' },
             resizable: { handles: 'se, sw, ne, nw' }
         }, '#dashboard-grid');
+
+        document.querySelectorAll('.widget-remove-btn').forEach(btn => {
+            ['mousedown', 'pointerdown', 'touchstart'].forEach(ev => {
+                btn.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+            });
+        });
 
         grid.disable();
 
@@ -2797,6 +2804,7 @@
                     grid.update(el, { x: spec.x, y: spec.y, w: spec.w, h: spec.h });
                 } else if (inGrid) {
                     grid.removeWidget(el, false);
+                    if (el.parentElement) el.parentElement.removeChild(el);
                 }
             });
             grid.batchUpdate(false);
@@ -2838,6 +2846,7 @@
             const el = widgetTemplates[id];
             if (!el) return;
             grid.removeWidget(el, false);
+            if (el.parentElement) el.parentElement.removeChild(el);
             renderAddTray();
         }
 
