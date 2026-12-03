@@ -216,7 +216,7 @@ def get_events():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, CALENDAR_SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file)
 
     # Auto-refresh the token if it expires
     if not creds or not creds.valid:
@@ -1410,7 +1410,7 @@ def api_calendars():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, CALENDAR_SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file)
 
     if not creds or not creds.valid:
         try:
