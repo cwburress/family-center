@@ -1372,7 +1372,7 @@
                             <span id="screensaver-status" style="font-size: 0.82rem; color: #5f6368; font-weight: 600;">Checking Google Drive photos...</span>
                             <div style="display: flex; gap: 8px;">
                                 <button type="button" onclick="syncScreensaverNow()" style="padding: 5px 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">↻ Sync Drive</button>
-                                <button type="button" onclick="closeConfig(); startScreensaver();" style="padding: 5px 12px; background: #34a853; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">▶ Preview</button>
+                                <button type="button" onclick="previewScreensaver()" style="padding: 5px 12px; background: #34a853; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">▶ Preview</button>
                             </div>
                         </div>
                     </div>
@@ -3603,6 +3603,16 @@
                 img.onload = () => { img.style.opacity = '1'; };
                 img.src = src;
             }, 300);
+        }
+
+        async function previewScreensaver() {
+            if (screensaverPhotos.length === 0) {
+                await syncScreensaverNow();
+            }
+            if (screensaverPhotos.length > 0) {
+                closeConfig();
+                startScreensaver();
+            }
         }
 
         function startScreensaver() {
