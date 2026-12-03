@@ -74,7 +74,7 @@ def get_calendar_service():
     if not os.path.exists(token_file):
         raise FileNotFoundError(f"token.json not found at {token_file}. Run get_token.py first.")
     
-    creds = Credentials.from_authorized_user_file(token_file, SCOPES)
+    creds = Credentials.from_authorized_user_file(token_file)
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
