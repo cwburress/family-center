@@ -2427,17 +2427,18 @@
             const configModal = document.getElementById('config-modal-overlay');
             const isConfigOpen = configModal && configModal.style.display === 'flex';
 
-            const isRadarFullscreen = radarPanel.classList.contains('fullscreen-radar');
+            const isRadarFullscreen = Boolean(radarPanel && radarPanel.classList.contains('fullscreen-radar'));
             const isHelpOpen = helpModal && helpModal.style.display === 'flex';
+            const isLayoutEditing = document.body.classList.contains('layout-editing');
 
             // Block the page reload if the user has scrolled down in the schedule.
             // The 15-second inactivity timer will reset the scroll to 0, allowing the next reload.
             const schedContent = document.querySelector('.schedule-content');
             const isScrollingSchedule = schedContent && schedContent.scrollTop > 0;
 
-            if (!isRadarFullscreen && !isHelpOpen && !isLunchOpen && !isTomLunchOpen && !isTomActivityOpen && !isEntreePhotoOpen && !isEventOpen && !isConfigOpen && !isScrollingSchedule) {
+            if (!isLayoutEditing && !isRadarFullscreen && !isHelpOpen && !isLunchOpen && !isTomLunchOpen && !isTomActivityOpen && !isEntreePhotoOpen && !isEventOpen && !isConfigOpen && !isScrollingSchedule) {
                 // Fetch new data silently without a hard browser reload to preserve background transitions
-                fetch(window.location.href)
+                fetch(window.location.href, { cache: 'no-store' })
                     .then(res => res.text())
                     .then(html => {
                         const parser = new DOMParser();
@@ -2469,8 +2470,8 @@
                         // Check if radar status needs to toggle
                         const radarEl = document.getElementById('radar-panel');
                         const newRadarEl = doc.getElementById('radar-panel');
-                        const currentlyHasRadar = radarEl && radarEl.style.display !== 'none';
-                        const newBackendHasRadar = newRadarEl && newRadarEl.style.display !== 'none';
+                        const currentlyHasRadar = Boolean(radarEl && radarEl.style.display !== 'none');
+                        const newBackendHasRadar = Boolean(newRadarEl && newRadarEl.style.display !== 'none');
                         const newHasRadar = ((bgConfig.enable_radar !== false) && newBackendHasRadar) || Boolean(bgConfig.test_radar);
                         
                         if (currentlyHasRadar !== newHasRadar) {
