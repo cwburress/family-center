@@ -627,7 +627,11 @@ def get_weather():
             except Exception as e:
                 print(f"Open-Meteo API Error: {e}")
 
-        # Fallback for current humidity from NWS hourly if Open-Meteo didn't supply it
+        # Fallback for current temp/humidity from NWS hourly if Open-Meteo didn't supply them
+        if current_temp is None and hourly_periods:
+            first_h_temp = hourly_periods[0].get('temperature')
+            if first_h_temp is not None:
+                current_temp = round(first_h_temp)
         if current_humidity is None and hourly_periods:
             first_h_rh = hourly_periods[0].get('relativeHumidity', {})
             if first_h_rh and first_h_rh.get('value') is not None:
