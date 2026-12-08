@@ -97,7 +97,15 @@ def clean_opponent(opp_str):
         return parts[0].strip()
     return opp
 
-def transform_title(daughter, team_pattern, our_team_display, raw_summary):
+def _format_opponent(raw_opp, opponent_suffix=''):
+    opponent = clean_opponent(raw_opp)
+    suf = (opponent_suffix or '').strip()
+    if suf and not opponent.lower().endswith(suf.lower()):
+        opponent = f"{opponent} {suf}"
+    return opponent
+
+
+def transform_title(daughter, team_pattern, our_team_display, raw_summary, opponent_suffix=''):
     """
     Transforms raw summary into '🏀 <Daughter>: Alma vs <Opponent>'
     """
@@ -107,23 +115,19 @@ def transform_title(daughter, team_pattern, our_team_display, raw_summary):
     if len(vs_match) == 2:
         part_a, part_b = vs_match[0].strip(), vs_match[1].strip()
         if re.search(team_pattern, part_a, flags=re.IGNORECASE):
-            opponent = clean_opponent(part_b)
-            return f"🏀 {daughter}: {our_team_display} vs {opponent}"
+            return f"🏀 {daughter}: {our_team_display} vs {_format_opponent(part_b, opponent_suffix)}"
         elif re.search(team_pattern, part_b, flags=re.IGNORECASE):
-            opponent = clean_opponent(part_a)
-            return f"🏀 {daughter}: {our_team_display} vs {opponent}"
+            return f"🏀 {daughter}: {our_team_display} vs {_format_opponent(part_a, opponent_suffix)}"
         else:
-            return f"🏀 {daughter}: {clean_opponent(part_a)} vs {clean_opponent(part_b)}"
+            return f"🏀 {daughter}: {clean_opponent(part_a)} vs {_format_opponent(part_b, opponent_suffix)}"
     
     at_match = re.split(r'\s+@\s+', raw)
     if len(at_match) == 2:
         part_a, part_b = at_match[0].strip(), at_match[1].strip()
         if re.search(team_pattern, part_a, flags=re.IGNORECASE):
-            opponent = clean_opponent(part_b)
-            return f"🏀 {daughter}: {our_team_display} vs {opponent}"
+            return f"🏀 {daughter}: {our_team_display} vs {_format_opponent(part_b, opponent_suffix)}"
         elif re.search(team_pattern, part_b, flags=re.IGNORECASE):
-            opponent = clean_opponent(part_a)
-            return f"🏀 {daughter}: {our_team_display} vs {opponent}"
+            return f"🏀 {daughter}: {our_team_display} vs {_format_opponent(part_a, opponent_suffix)}"
 
     cleaned = re.sub(team_pattern, our_team_display, raw, flags=re.IGNORECASE).strip()
     return f"🏀 {daughter}: {cleaned}"
@@ -343,7 +347,8 @@ def sync_basketball_games(dry_run=False, days_ahead=90, dest_calendar_id=None, a
             raw_start = start.get('dateTime') or start.get('date')
             norm_start = normalize_time(raw_start)
 
-            new_title = transform_title(daughter, team_pattern, team_display, raw_summary)
+            opponent_suffix = team.get('opponent_suffix', '')
+            new_title = transform_title(daughter, team_pattern, team_display, raw_summary, opponent_suffix=opponent_suffix)
             new_desc = build_description(daughter, team, sev)
 
             # 1. Match by source event ID
