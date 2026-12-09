@@ -324,6 +324,75 @@
             justify-content: space-evenly;
             gap: 18px;
         }
+        #widget-todo {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            cursor: pointer;
+        }
+        #widget-todo svg {
+            width: 78%;
+            height: 78%;
+            max-width: 150px;
+            max-height: 150px;
+            filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.2));
+        }
+        .todo-kids-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+        .todo-kid-card {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .todo-item-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s ease;
+        }
+        .todo-item-row:active { background: #eef2ff; }
+        .todo-checkbox {
+            width: 26px;
+            height: 26px;
+            min-width: 26px;
+            border-radius: 7px;
+            border: 2.5px solid #1a73e8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
+            font-weight: 900;
+            color: #ffffff;
+            background: #ffffff;
+        }
+        .todo-item-row.checked .todo-checkbox {
+            background: #188038;
+            border-color: #188038;
+        }
+        .todo-item-text {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.3;
+        }
+        .todo-item-row.checked .todo-item-text {
+            text-decoration: line-through;
+            color: #64748b;
+        }
         #forecast-modal-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -912,6 +981,18 @@
                 </div>
             </div>
 
+            <div class="grid-stack-item" gs-id="todo" gs-x="0" gs-y="7" gs-w="2" gs-h="2" gs-min-w="1" gs-min-h="1">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('todo')">×</button>
+                    <div class="panel" id="widget-todo" onclick="openTodoModal()" title="Morning To-Do Checklist">
+                        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Morning Checklist">
+                            <rect x="6" y="6" width="52" height="52" rx="14" stroke="#188038" stroke-width="5" fill="rgba(24,128,56,0.14)"/>
+                            <path d="M18 33L28 43L46 21" stroke="#188038" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
             <div class="grid-stack-item" gs-id="temp" gs-x="3" gs-y="0" gs-w="2" gs-h="9" gs-min-w="2" gs-min-h="2">
                 <div class="grid-stack-item-content widget-shell">
                     <button type="button" class="widget-remove-btn" onclick="removeWidget('temp')">×</button>
@@ -1213,6 +1294,7 @@
 
                 <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">📺 Interactive Dashboard Widgets</h3>
                 <ul style="margin: 0 0 16px; padding-left: 20px;">
+                    <li><strong>Morning Checklist:</strong> Tap the checkmark module to pop up each child's morning routine list. Tap items to check them off (with strikethrough); lists auto-reset daily and are editable in <strong>Config &rarr; To-Do Lists</strong>.</li>
                     <li><strong>School Lunch:</strong> Tap <strong>FULL MENU</strong> for entrees and sides, <strong>TOMORROW</strong> (or next school day) for upcoming lunch, or tap any entree (📷) to view its photo.</li>
                     <li><strong>School Activity:</strong> Shows each child's activity for today; tap <strong>TOMORROW</strong> for the next school day.</li>
                     <li><strong>Today's Events &amp; Schedule:</strong> Tap any event for full time, location, and details. Scrolling the <strong>Schedule</strong> automatically snaps back to the top after your configured idle time.</li>
@@ -1244,6 +1326,7 @@
                 <button type="button" class="config-tab-btn active" id="tab-btn-general" onclick="switchConfigTab('general')">⚙️ Display & Radar</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-backgrounds" onclick="switchConfigTab('backgrounds')">🖼️ Backgrounds</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-activities" onclick="switchConfigTab('activities')">🎒 School Activities</button>
+                <button type="button" class="config-tab-btn" id="tab-btn-todo" onclick="switchConfigTab('todo'); loadTodoConfig();">✅ To-Do Lists</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-menu" onclick="switchConfigTab('menu')">🍽️ Lunch Menu</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-entrees" onclick="switchConfigTab('entrees'); loadEntreePhotos();">📷 Entree Photos</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-calendars" onclick="switchConfigTab('calendars'); loadCalendarsConfig();">📅 Calendars</button>
@@ -1467,6 +1550,28 @@
                     <span id="activity-save-status" style="font-size: 0.9rem; font-weight: 700;"></span>
                     <button type="button" onclick="saveActivities()" style="background: #34a853; color: #ffffff; border: none; padding: 9px 20px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: 0 2px 6px rgba(52,168,83,0.3);">
                         💾 Save Activities
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab: Morning To-Do Lists -->
+            <div id="config-tab-todo" class="config-tab-pane config-scrollable">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 2px;">
+                    <div>
+                        <strong style="color: #3c4043; font-size: 1.05rem;">Morning To-Do Lists</strong>
+                        <div style="font-size: 0.85rem; color: #70757a;">Create a morning check-off list for each child (auto-resets daily).</div>
+                    </div>
+                    <button type="button" onclick="addTodoKid()" style="background: #1a73e8; color: #ffffff; border: none; padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px; box-shadow: 0 2px 5px rgba(26,115,232,0.3);">
+                        ＋ Add Child
+                    </button>
+                </div>
+
+                <div id="kids-todo-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
+                    <span id="todo-save-status" style="font-size: 0.9rem; font-weight: 700;"></span>
+                    <button type="button" onclick="saveTodoConfig()" style="background: #34a853; color: #ffffff; border: none; padding: 9px 20px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: 0 2px 6px rgba(52,168,83,0.3);">
+                        💾 Save To-Do Lists
                     </button>
                 </div>
             </div>
@@ -3079,6 +3184,7 @@
             lunch_ps: "Primary Lunch",
             lunch_ms: "Middle Lunch",
             lunch_hs: "High School Lunch",
+            todo: "Morning Checklist",
             activity: "School Activity",
             clothing: "What Do I Wear?",
             temp: "Right Now (Temp)",
@@ -3675,6 +3781,261 @@
 
         loadScreensaverPhotos();
         setInterval(loadScreensaverPhotos, 15 * 60 * 1000);
+    </script>
+
+    <div id="todo-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 960px; width: 92%; max-height: 88vh; overflow-y: auto; padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 18px; gap: 12px;">
+                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">✅ Morning To-Do Lists</h2>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button type="button" onclick="resetAllTodos()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer;">↺ Reset All</button>
+                    <button type="button" onclick="document.getElementById('todo-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
+                </div>
+            </div>
+            <div id="todo-modal-kids" class="todo-kids-grid"></div>
+        </div>
+    </div>
+
+    <script>
+        let todoConfigKids = [];
+
+        async function openTodoModal() {
+            if (document.body.classList.contains('layout-editing')) return;
+            const overlay = document.getElementById('todo-modal-overlay');
+            const container = document.getElementById('todo-modal-kids');
+            if (!overlay || !container) return;
+            container.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">Loading checklist...</div>';
+            overlay.style.display = 'flex';
+            try {
+                const res = await fetch('/api/todo?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                renderTodoModal(data);
+            } catch (e) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#ea4335;">Failed to load to-do lists.</div>';
+            }
+        }
+
+        function renderTodoModal(data) {
+            const container = document.getElementById('todo-modal-kids');
+            if (!container) return;
+            const kids = (data && data.kids) || [];
+            const checkedMap = (data && data.checked) || {};
+            container.innerHTML = '';
+
+            if (kids.length === 0) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">No to-do lists configured yet. Add kids and items under <strong>Config &rarr; To-Do Lists</strong>.</div>';
+                return;
+            }
+
+            kids.forEach(kid => {
+                const card = document.createElement('div');
+                card.className = 'todo-kid-card';
+
+                const items = kid.items || [];
+                const checkedIndices = new Set(checkedMap[kid.name] || []);
+
+                const header = document.createElement('div');
+                header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;';
+                const title = document.createElement('strong');
+                title.style.cssText = 'font-size:1.25rem;color:#0f172a;';
+                title.textContent = kid.name;
+                const badge = document.createElement('span');
+                badge.style.cssText = 'font-size:0.85rem;font-weight:700;color:#188038;background:#dcfce7;padding:3px 10px;border-radius:12px;';
+                badge.textContent = `${checkedIndices.size} / ${items.length}`;
+                header.appendChild(title);
+                header.appendChild(badge);
+                card.appendChild(header);
+
+                if (items.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.style.cssText = 'font-size:0.95rem;color:#64748b;font-style:italic;padding:8px 0;';
+                    empty.textContent = 'No items listed';
+                    card.appendChild(empty);
+                } else {
+                    items.forEach((text, idx) => {
+                        const isChecked = checkedIndices.has(idx);
+                        const row = document.createElement('div');
+                        row.className = 'todo-item-row' + (isChecked ? ' checked' : '');
+                        row.onclick = () => toggleTodoItem(kid.name, idx, !isChecked, row, badge, items.length);
+
+                        const box = document.createElement('div');
+                        box.className = 'todo-checkbox';
+                        box.textContent = isChecked ? '✓' : '';
+
+                        const label = document.createElement('span');
+                        label.className = 'todo-item-text';
+                        label.textContent = text;
+
+                        row.appendChild(box);
+                        row.appendChild(label);
+                        card.appendChild(row);
+                    });
+                }
+                container.appendChild(card);
+            });
+        }
+
+        async function toggleTodoItem(kidName, idx, checked, rowEl, badgeEl, totalCount) {
+            rowEl.classList.toggle('checked', checked);
+            const box = rowEl.querySelector('.todo-checkbox');
+            if (box) box.textContent = checked ? '✓' : '';
+            const card = rowEl.closest('.todo-kid-card');
+            if (card && badgeEl) {
+                const doneCount = card.querySelectorAll('.todo-item-row.checked').length;
+                badgeEl.textContent = `${doneCount} / ${totalCount}`;
+            }
+            try {
+                const res = await fetch('/api/todo/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kid: kidName, index: idx, checked })
+                });
+                const data = await res.json();
+                if (data.status === 'success') renderTodoModal(data);
+            } catch (e) { console.error('Failed to toggle todo item', e); }
+        }
+
+        async function resetAllTodos() {
+            try {
+                const res = await fetch('/api/todo/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reset_all: true })
+                });
+                const data = await res.json();
+                if (data.status === 'success') renderTodoModal(data);
+            } catch (e) { console.error('Failed to reset todos', e); }
+        }
+
+        function syncTodoConfigFromDOM() {
+            const container = document.getElementById('kids-todo-container');
+            if (!container) return;
+            const cards = container.querySelectorAll('.todo-config-kid-card');
+            if (cards.length === 0 && todoConfigKids.length > 0 && !container.dataset.rendered) return;
+            const next = [];
+            cards.forEach(card => {
+                const nameInput = card.querySelector('.todo-cfg-name');
+                const itemInputs = card.querySelectorAll('.todo-cfg-item');
+                next.push({
+                    name: nameInput ? nameInput.value : '',
+                    items: Array.from(itemInputs).map(inp => inp.value)
+                });
+            });
+            todoConfigKids = next;
+        }
+
+        function renderTodoConfig() {
+            const container = document.getElementById('kids-todo-container');
+            if (!container) return;
+            container.dataset.rendered = '1';
+            container.innerHTML = '';
+
+            if (todoConfigKids.length === 0) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#70757a;background:rgba(0,0,0,0.02);border-radius:8px;border:1px dashed #ccc;">No children added yet. Click <strong>＋ Add Child</strong> above to create a morning checklist.</div>';
+                return;
+            }
+
+            todoConfigKids.forEach((kid, kidIdx) => {
+                const card = document.createElement('div');
+                card.className = 'todo-config-kid-card';
+                card.style.cssText = 'background:rgba(0,0,0,0.03);border:1px solid rgba(0,0,0,0.08);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;';
+
+                const topRow = document.createElement('div');
+                topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+                topRow.innerHTML = `
+                    <input type="text" class="todo-cfg-name" value="${escapeHtml(kid.name)}" placeholder="Child's Name" style="flex:1;padding:7px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.95rem;font-weight:700;color:#202124;">
+                    <button type="button" onclick="addTodoItem(${kidIdx})" style="padding:6px 12px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">＋ Item</button>
+                    <button type="button" onclick="removeTodoKid(${kidIdx})" style="padding:6px 10px;background:#fce8e6;color:#d93025;border:1px solid #f5c2c7;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">🗑️</button>
+                `;
+                card.appendChild(topRow);
+
+                const itemsWrap = document.createElement('div');
+                itemsWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+                (kid.items || []).forEach((itemText, itemIdx) => {
+                    const iRow = document.createElement('div');
+                    iRow.style.cssText = 'display:flex;align-items:center;gap:8px;';
+                    iRow.innerHTML = `
+                        <input type="text" class="todo-cfg-item" value="${escapeHtml(itemText)}" placeholder="Morning task..." style="flex:1;padding:6px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.9rem;color:#202124;">
+                        <button type="button" onclick="removeTodoItem(${kidIdx}, ${itemIdx})" style="background:none;border:none;color:#d93025;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 6px;">&times;</button>
+                    `;
+                    itemsWrap.appendChild(iRow);
+                });
+                card.appendChild(itemsWrap);
+                container.appendChild(card);
+            });
+        }
+
+        async function loadTodoConfig() {
+            try {
+                const res = await fetch('/api/todo?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                todoConfigKids = Array.isArray(data.kids) ? data.kids : [];
+                renderTodoConfig();
+            } catch (e) { console.error('Failed to load todo config', e); }
+        }
+
+        function addTodoKid() {
+            syncTodoConfigFromDOM();
+            todoConfigKids.push({ name: 'Child ' + (todoConfigKids.length + 1), items: ['Brush Teeth', 'Get Dressed'] });
+            renderTodoConfig();
+        }
+
+        function removeTodoKid(idx) {
+            syncTodoConfigFromDOM();
+            todoConfigKids.splice(idx, 1);
+            renderTodoConfig();
+        }
+
+        function addTodoItem(kidIdx) {
+            syncTodoConfigFromDOM();
+            if (!todoConfigKids[kidIdx]) return;
+            todoConfigKids[kidIdx].items.push('');
+            renderTodoConfig();
+        }
+
+        function removeTodoItem(kidIdx, itemIdx) {
+            syncTodoConfigFromDOM();
+            if (!todoConfigKids[kidIdx]) return;
+            todoConfigKids[kidIdx].items.splice(itemIdx, 1);
+            renderTodoConfig();
+        }
+
+        async function saveTodoConfig() {
+            syncTodoConfigFromDOM();
+            const statusEl = document.getElementById('todo-save-status');
+            if (statusEl) {
+                statusEl.style.color = '#1a73e8';
+                statusEl.textContent = 'Saving...';
+            }
+            const cleaned = todoConfigKids
+                .map(k => ({ name: (k.name || '').trim(), items: (k.items || []).map(i => i.trim()).filter(Boolean) }))
+                .filter(k => k.name);
+            try {
+                const res = await fetch('/api/todo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kids: cleaned })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    todoConfigKids = data.kids;
+                    renderTodoConfig();
+                    if (statusEl) {
+                        statusEl.style.color = '#34a853';
+                        statusEl.textContent = 'Saved successfully!';
+                    }
+                } else if (statusEl) {
+                    statusEl.style.color = '#ea4335';
+                    statusEl.textContent = 'Error saving.';
+                }
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#ea4335';
+                    statusEl.textContent = 'Network error saving.';
+                }
+            }
+            setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+        }
     </script>
 </body>
 </html>

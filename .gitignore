@@ -7,6 +7,7 @@ calendar_settings.json
 basketball_config.json
 layout_config.json
 entree_images.json
+todo.json
 
 # Python Environments
 venv/

@@ -28,6 +28,7 @@ app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'backgrounds')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 SETTINGS_FILE = os.path.join(BASE_DIR, 'bg_settings.json')
 ACTIVITY_FILE = os.path.join(BASE_DIR, 'activity.json')
+TODO_FILE = os.path.join(BASE_DIR, 'todo.json')
 LEGACY_MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
 SCHOOL_MENUS = {
     'ps': {'label': 'Primary School', 'short': 'Primary', 'file': 'ps_menu.json', 'widget_id': 'lunch_ps'},
@@ -902,6 +903,44 @@ def save_activities(data):
     # Refresh cache immediately
     CACHE['activity'] = get_school_activity()
 
+
+def _today_str():
+    return datetime.datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')
+
+
+def load_todos():
+    today_str = _today_str()
+    default_data = {
+        "kids": [
+            {"name": "Child 1", "items": ["Brush Teeth", "Get Dressed", "Pack Backpack", "Put on Shoes"]}
+        ],
+        "checked_date": today_str,
+        "checked": {}
+    }
+    data = default_data
+    if os.path.exists(TODO_FILE):
+        try:
+            with open(TODO_FILE, 'r') as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict) and isinstance(loaded.get("kids"), list):
+                data = loaded
+        except Exception as e:
+            print(f"Error loading todos: {e}")
+
+    if data.get("checked_date") != today_str:
+        data["checked_date"] = today_str
+        data["checked"] = {}
+        if os.path.exists(TODO_FILE):
+            save_todos(data)
+    if not isinstance(data.get("checked"), dict):
+        data["checked"] = {}
+    return data
+
+
+def save_todos(data):
+    with open(TODO_FILE, 'w') as f:
+        json.dump(data, f, indent=2)
+
 def get_school_activity():
     try:
         activity_data = load_activities()
@@ -1532,7 +1571,7 @@ def _sanitize_layout_items(items, fallback=None):
         fallback = DEFAULT_LAYOUT_NORMAL
     if not isinstance(items, list):
         return fallback
-    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR} | {m["widget_id"] for m in SCHOOL_MENUS.values()}
+    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR} | {m["widget_id"] for m in SCHOOL_MENUS.values()} | {"todo"}
     cleaned = []
     for item in items:
         wid = str(item.get("id") or "")
@@ -1934,6 +1973,66 @@ def api_screensaver_sync():
         "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
         "error": SCREENSAVER_SYNC_STATE.get("error")
     })
+
+
+@app.route('/api/todo', methods=['GET', 'POST'])
+def api_todo():
+    data = load_todos()
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        raw_kids = body.get('kids', [])
+        cleaned_kids = []
+        if isinstance(raw_kids, list):
+            for k in raw_kids:
+                if not isinstance(k, dict):
+                    continue
+                name = str(k.get('name') or '').strip()[:40]
+                if not name:
+                    continue
+                raw_items = k.get('items', [])
+                items = [str(it).strip()[:120] for it in raw_items if str(it).strip()] if isinstance(raw_items, list) else []
+                cleaned_kids.append({"name": name, "items": items})
+
+        old_checked = data.get("checked", {})
+        new_checked = {}
+        for k in cleaned_kids:
+            prev = old_checked.get(k["name"], [])
+            new_checked[k["name"]] = [idx for idx in prev if isinstance(idx, int) and 0 <= idx < len(k["items"])]
+
+        data = {
+            "kids": cleaned_kids,
+            "checked_date": _today_str(),
+            "checked": new_checked
+        }
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+    return jsonify(data)
+
+
+@app.route('/api/todo/toggle', methods=['POST'])
+def api_todo_toggle():
+    data = load_todos()
+    body = request.get_json(silent=True) or {}
+    if body.get('reset_all'):
+        data["checked"] = {}
+        data["checked_date"] = _today_str()
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+
+    kid_name = str(body.get('kid') or '').strip()
+    idx = body.get('index')
+    checked = bool(body.get('checked'))
+    if not kid_name or not isinstance(idx, int):
+        return jsonify({"status": "error", "error": "Missing kid or index"}), 400
+
+    cur_set = set(data["checked"].get(kid_name, []))
+    if checked:
+        cur_set.add(idx)
+    else:
+        cur_set.discard(idx)
+    data["checked"][kid_name] = sorted(cur_set)
+    save_todos(data)
+    return jsonify({"status": "success", **data})
 
 
 if __name__ == '__main__':
