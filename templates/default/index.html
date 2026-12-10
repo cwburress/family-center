@@ -342,6 +342,25 @@
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
             gap: 16px;
+            transition: opacity 0.55s ease-in-out;
+        }
+        #todo-reward-view {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.9s ease-in-out;
+            padding: 6px 0;
+        }
+        #todo-reward-view.visible {
+            opacity: 1;
+        }
+        #todo-reward-img {
+            max-width: 100%;
+            max-height: 68vh;
+            border-radius: 14px;
+            object-fit: contain;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
         }
         .todo-kid-card {
             background: #f8fafc;
@@ -1567,6 +1586,21 @@
                 </div>
 
                 <div id="kids-todo-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+
+                <div style="margin-top: 14px; padding: 12px 14px; background: rgba(0,0,0,0.03); border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <strong style="color: #3c4043; font-size: 0.95rem;">Completion Reward Photo</strong>
+                        <div style="font-size: 0.82rem; color: #70757a; margin-top: 2px;">Dissolves into the To-Do box when every task is checked off.</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <img id="todo-reward-preview" src="" alt="" style="display: none; width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1;">
+                        <label style="background: #1a73e8; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                            📷 Choose Photo
+                            <input type="file" accept="image/*" style="display: none;" onchange="uploadTodoRewardPhoto(this)">
+                        </label>
+                        <button type="button" id="todo-reward-remove-btn" onclick="removeTodoRewardPhoto()" style="display: none; background: #fce8e6; color: #d93025; border: 1px solid #f5c2c7; padding: 7px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">🗑️</button>
+                    </div>
+                </div>
 
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
                     <span id="todo-save-status" style="font-size: 0.9rem; font-weight: 700;"></span>
@@ -3793,6 +3827,9 @@
                 </div>
             </div>
             <div id="todo-modal-kids" class="todo-kids-grid"></div>
+            <div id="todo-reward-view">
+                <img id="todo-reward-img" src="" alt="Good Job!">
+            </div>
         </div>
     </div>
 
@@ -3815,9 +3852,47 @@
             }
         }
 
+        function _isAllTodosComplete(data) {
+            const kids = (data && data.kids) || [];
+            const checkedMap = (data && data.checked) || {};
+            const withItems = kids.filter(k => (k.items || []).length > 0);
+            if (withItems.length === 0) return false;
+            return withItems.every(k => {
+                const done = new Set(checkedMap[k.name] || []);
+                return k.items.every((_, idx) => done.has(idx));
+            });
+        }
+
         function renderTodoModal(data) {
             const container = document.getElementById('todo-modal-kids');
+            const rewardView = document.getElementById('todo-reward-view');
+            const rewardImg = document.getElementById('todo-reward-img');
             if (!container) return;
+
+            const rewardUrl = (data && data.reward_image) || '';
+            if (rewardUrl && rewardView && rewardImg && _isAllTodosComplete(data)) {
+                rewardImg.src = rewardUrl;
+                const alreadyShowing = rewardView.style.display === 'flex';
+                if (!alreadyShowing) {
+                    container.style.opacity = '0';
+                    setTimeout(() => {
+                        container.style.display = 'none';
+                        rewardView.style.display = 'flex';
+                        rewardView.classList.remove('visible');
+                        void rewardView.offsetWidth;
+                        requestAnimationFrame(() => rewardView.classList.add('visible'));
+                    }, container.children.length > 0 ? 450 : 0);
+                }
+                return;
+            }
+
+            if (rewardView) {
+                rewardView.classList.remove('visible');
+                rewardView.style.display = 'none';
+            }
+            container.style.display = 'grid';
+            container.style.opacity = '1';
+
             const kids = (data && data.kids) || [];
             const checkedMap = (data && data.checked) || {};
             container.innerHTML = '';
@@ -3965,11 +4040,42 @@
             });
         }
 
+        function _updateTodoRewardPreview(url) {
+            const img = document.getElementById('todo-reward-preview');
+            const rm = document.getElementById('todo-reward-remove-btn');
+            if (img) {
+                img.src = url || '';
+                img.style.display = url ? 'block' : 'none';
+            }
+            if (rm) rm.style.display = url ? 'inline-block' : 'none';
+        }
+
+        async function uploadTodoRewardPhoto(input) {
+            if (!input.files || input.files.length === 0) return;
+            const fd = new FormData();
+            fd.append('file', input.files[0]);
+            try {
+                const res = await fetch('/api/todo/reward-photo', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (data.status === 'success') _updateTodoRewardPreview(data.reward_image);
+            } catch (e) { console.error('Reward photo upload failed', e); }
+            input.value = '';
+        }
+
+        async function removeTodoRewardPhoto() {
+            try {
+                const res = await fetch('/api/todo/reward-photo', { method: 'DELETE' });
+                const data = await res.json();
+                if (data.status === 'success') _updateTodoRewardPreview('');
+            } catch (e) { console.error('Reward photo remove failed', e); }
+        }
+
         async function loadTodoConfig() {
             try {
                 const res = await fetch('/api/todo?t=' + Date.now(), { cache: 'no-store' });
                 const data = await res.json();
                 todoConfigKids = Array.isArray(data.kids) ? data.kids : [];
+                _updateTodoRewardPreview(data.reward_image || '');
                 renderTodoConfig();
             } catch (e) { console.error('Failed to load todo config', e); }
         }

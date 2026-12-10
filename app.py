@@ -46,6 +46,8 @@ os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
 os.makedirs(ENTREE_CUSTOM_IMG_FOLDER, exist_ok=True)
 SCREENSAVER_CACHE_DIR = os.path.join(BASE_DIR, 'static', 'screensaver_cache')
 os.makedirs(SCREENSAVER_CACHE_DIR, exist_ok=True)
+TODO_REWARD_DIR = os.path.join(BASE_DIR, 'static', 'todo_reward')
+os.makedirs(TODO_REWARD_DIR, exist_ok=True)
 SCREENSAVER_MANIFEST_FILE = os.path.join(BASE_DIR, 'screensaver_manifest.json')
 
 def slugify_entree(name):
@@ -2002,7 +2004,8 @@ def api_todo():
         data = {
             "kids": cleaned_kids,
             "checked_date": _today_str(),
-            "checked": new_checked
+            "checked": new_checked,
+            "reward_image": data.get("reward_image", "")
         }
         save_todos(data)
         return jsonify({"status": "success", **data})
@@ -2031,6 +2034,34 @@ def api_todo_toggle():
     else:
         cur_set.discard(idx)
     data["checked"][kid_name] = sorted(cur_set)
+    save_todos(data)
+    return jsonify({"status": "success", **data})
+
+
+@app.route('/api/todo/reward-photo', methods=['POST', 'DELETE'])
+def api_todo_reward_photo():
+    data = load_todos()
+    if request.method == 'DELETE':
+        data["reward_image"] = ""
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+
+    if 'file' not in request.files:
+        return jsonify({"status": "error", "error": "No file uploaded"}), 400
+    file = request.files['file']
+    if not file.filename:
+        return jsonify({"status": "error", "error": "No file selected"}), 400
+    ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else 'jpg'
+    if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
+        ext = 'jpg'
+    fname = f"reward.{ext}"
+    for old in os.listdir(TODO_REWARD_DIR):
+        try:
+            os.remove(os.path.join(TODO_REWARD_DIR, old))
+        except OSError:
+            pass
+    file.save(os.path.join(TODO_REWARD_DIR, fname))
+    data["reward_image"] = f"/static/todo_reward/{fname}?v={int(time.time())}"
     save_todos(data)
     return jsonify({"status": "success", **data})
 
