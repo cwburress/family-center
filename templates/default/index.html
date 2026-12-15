@@ -412,6 +412,46 @@
             text-decoration: line-through;
             color: #64748b;
         }
+        .todo-drag-handle {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            color: #94a3b8;
+            font-size: 1.15rem;
+            line-height: 1;
+            padding: 4px 6px;
+            border-radius: 5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .todo-drag-handle:hover {
+            color: #475569;
+            background: rgba(0, 0, 0, 0.06);
+        }
+        .todo-drag-handle:active {
+            cursor: grabbing;
+        }
+        .todo-drag-placeholder {
+            border: 2px dashed #1a73e8;
+            background: rgba(26, 115, 232, 0.07);
+            border-radius: 8px;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+        .todo-drag-floating {
+            position: fixed !important;
+            z-index: 10500 !important;
+            pointer-events: none !important;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2) !important;
+            opacity: 0.96 !important;
+            background: #ffffff !important;
+            border-radius: 8px;
+            margin: 0 !important;
+            box-sizing: border-box;
+        }
         #forecast-modal-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -3999,6 +4039,78 @@
             todoConfigKids = next;
         }
 
+        function _attachTodoDragReorder(handleEl, itemEl, listEl, onReorder) {
+            if (!handleEl || !itemEl || !listEl) return;
+            handleEl.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+
+                const rect = itemEl.getBoundingClientRect();
+                const offsetX = e.clientX - rect.left;
+                const offsetY = e.clientY - rect.top;
+                const scrollPane = listEl.closest('.config-scrollable');
+
+                const placeholder = document.createElement('div');
+                placeholder.className = 'todo-drag-placeholder';
+                placeholder.style.height = rect.height + 'px';
+                placeholder.style.width = rect.width + 'px';
+
+                listEl.insertBefore(placeholder, itemEl);
+                document.body.appendChild(itemEl);
+
+                itemEl.classList.add('todo-drag-floating');
+                itemEl.style.left = rect.left + 'px';
+                itemEl.style.top = rect.top + 'px';
+                itemEl.style.width = rect.width + 'px';
+                itemEl.style.height = rect.height + 'px';
+
+                try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+
+                const onMove = (ev) => {
+                    itemEl.style.left = (ev.clientX - offsetX) + 'px';
+                    itemEl.style.top = (ev.clientY - offsetY) + 'px';
+
+                    if (scrollPane) {
+                        const paneRect = scrollPane.getBoundingClientRect();
+                        if (ev.clientY < paneRect.top + 36) scrollPane.scrollTop -= 10;
+                        else if (ev.clientY > paneRect.bottom - 36) scrollPane.scrollTop += 10;
+                    }
+
+                    const siblings = Array.from(listEl.children).filter(el => el !== placeholder);
+                    let inserted = false;
+                    for (const sib of siblings) {
+                        const sRect = sib.getBoundingClientRect();
+                        if (ev.clientY < sRect.top + sRect.height / 2) {
+                            listEl.insertBefore(placeholder, sib);
+                            inserted = true;
+                            break;
+                        }
+                    }
+                    if (!inserted) listEl.appendChild(placeholder);
+                };
+
+                const finish = () => {
+                    handleEl.removeEventListener('pointermove', onMove);
+                    handleEl.removeEventListener('pointerup', finish);
+                    handleEl.removeEventListener('pointercancel', finish);
+
+                    itemEl.classList.remove('todo-drag-floating');
+                    itemEl.style.left = '';
+                    itemEl.style.top = '';
+                    itemEl.style.width = '';
+                    itemEl.style.height = '';
+
+                    listEl.insertBefore(itemEl, placeholder);
+                    placeholder.remove();
+                    if (typeof onReorder === 'function') onReorder();
+                };
+
+                handleEl.addEventListener('pointermove', onMove);
+                handleEl.addEventListener('pointerup', finish);
+                handleEl.addEventListener('pointercancel', finish);
+            });
+        }
+
         function renderTodoConfig() {
             const container = document.getElementById('kids-todo-container');
             if (!container) return;
@@ -4018,6 +4130,7 @@
                 const topRow = document.createElement('div');
                 topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';
                 topRow.innerHTML = `
+                    <span class="todo-drag-handle todo-kid-handle" title="Drag to reorder child">⠿</span>
                     <input type="text" class="todo-cfg-name" value="${escapeHtml(kid.name)}" placeholder="Child's Name" style="flex:1;padding:7px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.95rem;font-weight:700;color:#202124;">
                     <button type="button" onclick="addTodoItem(${kidIdx})" style="padding:6px 12px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">＋ Item</button>
                     <button type="button" onclick="removeTodoKid(${kidIdx})" style="padding:6px 10px;background:#fce8e6;color:#d93025;border:1px solid #f5c2c7;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">🗑️</button>
@@ -4030,13 +4143,22 @@
                     const iRow = document.createElement('div');
                     iRow.style.cssText = 'display:flex;align-items:center;gap:8px;';
                     iRow.innerHTML = `
+                        <span class="todo-drag-handle todo-item-handle" title="Drag to reorder item">⠿</span>
                         <input type="text" class="todo-cfg-item" value="${escapeHtml(itemText)}" placeholder="Morning task..." style="flex:1;padding:6px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.9rem;color:#202124;">
                         <button type="button" onclick="removeTodoItem(${kidIdx}, ${itemIdx})" style="background:none;border:none;color:#d93025;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 6px;">&times;</button>
                     `;
                     itemsWrap.appendChild(iRow);
+                    _attachTodoDragReorder(iRow.querySelector('.todo-item-handle'), iRow, itemsWrap, () => {
+                        syncTodoConfigFromDOM();
+                        renderTodoConfig();
+                    });
                 });
                 card.appendChild(itemsWrap);
                 container.appendChild(card);
+                _attachTodoDragReorder(topRow.querySelector('.todo-kid-handle'), card, container, () => {
+                    syncTodoConfigFromDOM();
+                    renderTodoConfig();
+                });
             });
         }
 
