@@ -3979,7 +3979,7 @@
 
                         const label = document.createElement('span');
                         label.className = 'todo-item-text';
-                        label.textContent = text;
+                        label.textContent = `${idx + 1}. ${text}`;
 
                         row.appendChild(box);
                         row.appendChild(label);
@@ -4144,6 +4144,7 @@
                     iRow.style.cssText = 'display:flex;align-items:center;gap:8px;';
                     iRow.innerHTML = `
                         <span class="todo-drag-handle todo-item-handle" title="Drag to reorder item">⠿</span>
+                        <span class="todo-cfg-num" style="min-width:22px;text-align:right;font-size:0.85rem;font-weight:700;color:#64748b;user-select:none;">${itemIdx + 1}.</span>
                         <input type="text" class="todo-cfg-item" value="${escapeHtml(itemText)}" placeholder="Morning task..." style="flex:1;padding:6px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.9rem;color:#202124;">
                         <button type="button" onclick="removeTodoItem(${kidIdx}, ${itemIdx})" style="background:none;border:none;color:#d93025;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 6px;">&times;</button>
                     `;
