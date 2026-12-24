@@ -1188,6 +1188,20 @@ def _save_screensaver_manifest(manifest):
         json.dump(manifest, f, indent=2)
 
 
+def _get_cached_screensaver_photo_dates():
+    manifest = _load_screensaver_manifest()
+    dates = {}
+    for fid, info in manifest.items():
+        if not isinstance(info, dict):
+            continue
+        fname = info.get('filename')
+        if fname and os.path.isfile(os.path.join(SCREENSAVER_CACHE_DIR, fname)):
+            dt = info.get('createdTime') or info.get('modifiedTime') or ''
+            if dt:
+                dates[f"/static/screensaver_cache/{fname}"] = dt
+    return dates
+
+
 def _get_cached_screensaver_photos():
     manifest = _load_screensaver_manifest()
     photos = []
@@ -1245,7 +1259,7 @@ def sync_screensaver_photos():
         files_res = drive.files().list(
             q=f"'{folder_id}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false",
             spaces='drive',
-            fields='files(id, name, mimeType, modifiedTime)',
+            fields='files(id, name, mimeType, createdTime, modifiedTime)',
             pageSize=200
         ).execute()
         remote_files = files_res.get('files', [])
@@ -1280,9 +1294,12 @@ def sync_screensaver_photos():
             local_fname = f"{fid}{target_ext}"
             local_path = os.path.join(SCREENSAVER_CACHE_DIR, local_fname)
             mod_time = rf.get('modifiedTime', '')
+            created_time = rf.get('createdTime', '')
 
             existing = manifest.get(fid)
             if existing and existing.get('modifiedTime') == mod_time and os.path.isfile(local_path):
+                if created_time and not existing.get('createdTime'):
+                    existing['createdTime'] = created_time
                 new_manifest[fid] = existing
                 continue
 
@@ -1308,6 +1325,7 @@ def sync_screensaver_photos():
             new_manifest[fid] = {
                 'name': orig_name,
                 'filename': local_fname,
+                'createdTime': created_time,
                 'modifiedTime': mod_time
             }
 
@@ -1956,6 +1974,7 @@ def api_screensaver_photos():
         "idle_minutes": settings.get("screensaver_idle_minutes", 5),
         "slide_seconds": settings.get("screensaver_slide_seconds", 15),
         "photos": photos,
+        "photo_dates": _get_cached_screensaver_photo_dates(),
         "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
         "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
         "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
@@ -1970,6 +1989,7 @@ def api_screensaver_sync():
         "status": "ok",
         "count": len(photos),
         "photos": photos,
+        "photo_dates": _get_cached_screensaver_photo_dates(),
         "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
         "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
         "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
