@@ -206,7 +206,7 @@ def process_calendar_events(dry_run=False, service=None, on_update_callback=None
         if not os.path.exists(TOKEN_PATH):
             logger.error(f"token.json missing at '{TOKEN_PATH}'. Cannot connect to Google Calendar API.")
             return
-        creds = Credentials.from_authorized_user_file(TOKEN_PATH, SCOPES)
+        creds = Credentials.from_authorized_user_file(TOKEN_PATH)
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         service = build('calendar', 'v3', credentials=creds)

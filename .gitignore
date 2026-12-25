@@ -5,6 +5,9 @@ Credentials.json
 credentials.json
 calendar_settings.json
 basketball_config.json
+layout_config.json
+entree_images.json
+todo.json
 
 # Python Environments
 venv/
@@ -20,7 +23,15 @@ __pycache__/
 /static/background.jpg
 /templates/default/help.html
 menu.json
+ps_menu.json
+is_menu.json
+ms_menu.json
+hs_menu.json
 activity.json
+static/screensaver_cache/
+static/entrees_custom/
+static/todo_reward/
+screensaver_manifest.json
 gitsteps.txt
 .DS_Store
 Thumbs.db

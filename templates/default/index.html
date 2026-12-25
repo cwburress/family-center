@@ -6,6 +6,7 @@
     <title>Family Center</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" />
     <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         /* Pastel & Cream Base Theme with Background Image */
@@ -103,6 +104,376 @@
             transition: opacity 0.2s;
         }
         .config-link:hover { opacity: 1; }
+
+        .layout-link {
+            position: absolute;
+            top: -18px;
+            right: 122px;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            cursor: pointer;
+            z-index: 100;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+        .layout-link:hover { opacity: 1; }
+
+        #layout-toolbar {
+            display: none;
+            position: fixed;
+            top: 8px;
+            left: 20px;
+            right: 20px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 14px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            color: #ffffff;
+            z-index: 2000;
+            flex-wrap: wrap;
+            transform: translateY(-130%);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+        body.layout-editing #layout-toolbar { display: flex; }
+        body.layout-editing.toolbar-visible #layout-toolbar {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        body.layout-editing .layout-link,
+        body.layout-editing .config-link,
+        body.layout-editing .help-link { display: none; }
+        .lt-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .lt-btn, .lt-select {
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.25);
+            background: rgba(255,255,255,0.12);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .lt-select option { background: #0f172a; color: #ffffff; }
+        .lt-btn.primary { background: #1a73e8; border-color: #1a73e8; }
+        .lt-btn.add { background: rgba(52, 168, 83, 0.28); border-color: rgba(52, 168, 83, 0.7); }
+
+        #dashboard-grid { width: 100%; flex: 1; min-height: 0; }
+        .widget-shell { overflow: visible !important; }
+        .widget-shell > .panel { width: 100%; height: 100%; min-height: 0; }
+        .widget-remove-btn {
+            display: none;
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 1px solid #ffffff;
+            background: rgba(234, 67, 53, 0.92);
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 22px;
+            cursor: pointer;
+            z-index: 600;
+            padding: 0;
+        }
+        body.layout-editing .widget-remove-btn { display: block; }
+        body.layout-editing .grid-stack-item-content {
+            outline: 2px dashed rgba(26, 115, 232, 0.85);
+            border-radius: 15px;
+            cursor: move;
+        }
+        body.layout-editing #dashboard-grid {
+            background-image: linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px);
+            background-size: calc(100% / 12) calc(100% / 12);
+        }
+        body.layout-editing,
+        body.layout-editing .dashboard-container {
+            overflow-y: auto !important;
+            height: auto !important;
+            min-height: 100vh;
+        }
+        #offscreen-tabs {
+            display: none;
+            position: fixed;
+            bottom: 14px;
+            right: 16px;
+            z-index: 2600;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(245, 158, 11, 0.65);
+            border-radius: 12px;
+            padding: 6px 10px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        body.layout-editing #offscreen-tabs.has-items { display: flex; }
+        .offscreen-tab-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(245, 158, 11, 0.24);
+            border: 1px solid rgba(245, 158, 11, 0.8);
+            color: #fde68a;
+            border-radius: 8px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .offscreen-tab-pull {
+            background: rgba(255, 255, 255, 0.16);
+            border: none;
+            color: #ffffff;
+            border-radius: 5px;
+            padding: 1px 6px;
+            cursor: pointer;
+            font-weight: 800;
+            font-size: 0.78rem;
+        }
+        @keyframes widgetLocatePulse {
+            0%, 100% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            50% { outline: 4px solid #fbbf24; box-shadow: 0 0 24px 6px rgba(245, 158, 11, 0.65); }
+        }
+        .widget-locate-pulse .grid-stack-item-content {
+            animation: widgetLocatePulse 0.6s ease-in-out 3;
+        }
+        #widget-forecast .forecast-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            height: 100%;
+        }
+        #widget-forecast .day-column {
+            min-width: 0;
+            overflow: hidden;
+        }
+        #widget-forecast .temp-number {
+            font-size: clamp(1.7rem, 2.2vw, 2.8rem);
+        }
+        #widget-forecast .temp-slash {
+            font-size: clamp(1.9rem, 2.5vw, 3.2rem);
+        }
+        #widget-forecast { cursor: pointer; }
+        #widget-temp {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 14px 16px;
+            text-align: center;
+        }
+        #widget-temp .temp-pair {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+        }
+        #widget-temp .temp-stat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #widget-temp .temp-stat-label {
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #000000;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        #widget-temp .temp-stat-value {
+            font-size: clamp(2.8rem, 4.2vw, 4rem);
+            font-weight: 800;
+            color: #000000;
+            line-height: 1;
+        }
+        #widget-temp .temp-humidity {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #000000;
+            letter-spacing: 0.5px;
+        }
+        #widget-temp.temp-horizontal {
+            padding: 12px 20px;
+            gap: 6px;
+        }
+        #widget-temp.temp-horizontal .temp-pair {
+            flex-direction: row;
+            justify-content: space-evenly;
+            gap: 18px;
+        }
+        #widget-todo {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            cursor: pointer;
+        }
+        #widget-todo svg {
+            width: 78%;
+            height: 78%;
+            max-width: 150px;
+            max-height: 150px;
+            filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.2));
+        }
+        .todo-kids-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+            transition: opacity 0.55s ease-in-out;
+        }
+        #todo-reward-view {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.9s ease-in-out;
+            padding: 6px 0;
+        }
+        #todo-reward-view.visible {
+            opacity: 1;
+        }
+        #todo-reward-img {
+            max-width: 100%;
+            max-height: 68vh;
+            border-radius: 14px;
+            object-fit: contain;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+        }
+        .todo-kid-card {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .todo-item-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s ease;
+        }
+        .todo-item-row:active { background: #eef2ff; }
+        .todo-checkbox {
+            width: 26px;
+            height: 26px;
+            min-width: 26px;
+            border-radius: 7px;
+            border: 2.5px solid #1a73e8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
+            font-weight: 900;
+            color: #ffffff;
+            background: #ffffff;
+        }
+        .todo-item-row.checked .todo-checkbox {
+            background: #188038;
+            border-color: #188038;
+        }
+        .todo-item-text {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.3;
+        }
+        .todo-item-row.checked .todo-item-text {
+            text-decoration: line-through;
+            color: #64748b;
+        }
+        .todo-drag-handle {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            color: #94a3b8;
+            font-size: 1.15rem;
+            line-height: 1;
+            padding: 4px 6px;
+            border-radius: 5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .todo-drag-handle:hover {
+            color: #475569;
+            background: rgba(0, 0, 0, 0.06);
+        }
+        .todo-drag-handle:active {
+            cursor: grabbing;
+        }
+        .todo-drag-placeholder {
+            border: 2px dashed #1a73e8;
+            background: rgba(26, 115, 232, 0.07);
+            border-radius: 8px;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+        .todo-drag-floating {
+            position: fixed !important;
+            z-index: 10500 !important;
+            pointer-events: none !important;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2) !important;
+            opacity: 0.96 !important;
+            background: #ffffff !important;
+            border-radius: 8px;
+            margin: 0 !important;
+            box-sizing: border-box;
+        }
+        #forecast-modal-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        #forecast-modal-grid .day-column {
+            min-width: 0;
+            min-height: 190px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 16px 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+        #forecast-modal-grid .temp-number {
+            font-size: clamp(1.8rem, 2.4vw, 2.6rem);
+        }
+        #forecast-modal-grid .temp-slash {
+            font-size: clamp(2rem, 2.6vw, 2.8rem);
+        }
         
         .thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 15px; max-height: 250px; overflow-y: auto; padding-right: 5px; }
         .thumb-item { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; cursor: pointer; border: 5px solid transparent; transition: border-color 0.2s, transform 0.2s; }
@@ -445,13 +816,24 @@
         .radar-box { padding: 0; overflow: hidden; position: relative; transition: all 0.3s ease; }
         
         .fullscreen-radar {
-            position: absolute !important;
-            top: 0;
-            left: 0;
-            width: 100% !important;
-            height: 100% !important;
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            border-radius: 0 !important;
             z-index: 9999 !important;
-            /* Border and border-radius are naturally inherited from the base .panel class */
+        }
+        .grid-stack-item.radar-fullscreen-item {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            transform: none !important;
+            z-index: 9999 !important;
+        }
+        .grid-stack-item.radar-fullscreen-item > .grid-stack-item-content {
+            inset: 0 !important;
         }
 
         .forecast-wrapper {
@@ -551,244 +933,318 @@
 </head>
 <body>
     <div class="dashboard-container">
+        <div class="layout-link" onclick="enterLayoutEdit()">LAYOUT</div>
         <div class="config-link" onclick="openConfig()">CONFIG</div>
         <div class="help-link" onclick="document.getElementById('help-modal-overlay').style.display='flex'">HELP</div>
-        
-        <div class="top-section">
-            
-            <div class="col-left">
-                <div class="panel time-box" id="live-clock">12:00<span>PM</span></div>
-                
-                <div class="panel lunch-box">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 15px;">
-                        <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">School Lunch</h3>
-                        <div style="display: flex; gap: 10px; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('lunch-modal-overlay').style.display='flex'">FULL MENU</span>
-                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-lunch-modal-overlay').style.display='flex'">{{ tomorrow_button_label or 'TOMORROW' }}</span>
-                        </div>
-                    </div>
-                    <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="document.getElementById('lunch-modal-overlay').style.display = 'flex'">
-                        <ul style="margin: 0; padding-left: 20px; color: #000000; font-weight: 600; line-height: 1.6;">
-                            {% if lunch and lunch.entrees %}
-                                {% for item in lunch.entrees %}
-                                    <li style="color: #000000; margin-bottom: 3px;">
-                                        <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.8rem; opacity: 0.65;">📷</span></span>
-                                    </li>
-                                {% endfor %}
-                            {% else %}
-                                <li style="color: #000000; font-style: italic;">No menu data for today</li>
-                            {% endif %}
-                        </ul>
-                    </div>
-                </div>
-                
-                <div class="panel activity-box">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px;">
-                        <h3 style="margin: 0; color: #000000; font-weight: 700;">School Activity</h3>
-                        <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-activity-modal-overlay').style.display='flex'">{{ tomorrow_activity_button_label or 'TOMORROW' }}</span>
-                    </div>
-                    <div style="font-size: 1.05rem; color: #000000; line-height: 1.4;">
-                        {% if activity is string %}
-                            <span style="color: #000000; font-weight: 700; {% if activity == 'No School Today!' %}font-style: italic;{% endif %}">{{ activity }}</span>
-                        {% elif activity %}
-                            {% for child, act in activity.items() %}
-                                <div style="margin-bottom: 4px; color: #000000;"><strong>{{ child }}:</strong> <span style="color: #000000; font-weight: 600;">{{ act }}</span></div>
-                            {% endfor %}
-                        {% else %}
-                            <span style="color: #000000; font-style: italic; font-weight: 600;">No School Today!</span>
-                        {% endif %}
-                    </div>
-                </div>
-                
-                <div class="panel clothing-box" id="clothing-panel"{% if not clothing_enabled %} style="display: none;"{% endif %}>
-                    <h3 style="margin-top: 0; margin-bottom: 8px; color: #000000; font-size: 1.25rem; font-weight: 700;">What Do I Wear?</h3>
-                    {% if weather and weather.clothing %}
-                        <ul style="margin: 0; padding-left: 20px; font-size: 1rem; color: #000000; font-weight: 600; line-height: 1.5;">
-                        {% for item in weather.clothing %}
-                            <li style="color: #000000; margin-bottom: 3px;">{{ item }}</li>
-                        {% endfor %}
-                        </ul>
-                    {% else %}
-                        <p style="font-size: 0.95rem; font-style: italic; color: #000000; font-weight: 600; margin: 0;">Data unavailable</p>
-                    {% endif %}
-                </div>
-            </div>
 
-            <div class="col-temp">
-                <div class="panel" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
-                    <div style="font-size: 0.85rem; font-weight: 800; color: #000000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px;">Right Now</div>
-                    <div style="font-size: 4rem; font-weight: 800; color: #000000; line-height: 1;">
-                        {% if weather and weather.current_temp is not none %}
-                            {{ weather.current_temp }}&deg;
-                        {% else %}
-                            --&deg;
-                        {% endif %}
-                    </div>
-                    {% if weather and weather.feels_like is not none %}
-                        <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 6px; letter-spacing: 0.5px;">Feels Like {{ weather.feels_like }}&deg;</div>
-                    {% endif %}
-                    {% if weather and weather.humidity is not none %}
-                        <div style="font-size: 0.95rem; font-weight: 800; color: #000000; margin-top: 4px; letter-spacing: 0.5px;">Humidity {{ weather.humidity }}%</div>
-                    {% endif %}
-                </div>
+        <div id="layout-toolbar">
+            <div class="lt-group">
+                <strong style="font-size:0.84rem;">📐 Edit Layout</strong>
+                <button type="button" id="lt-mode-normal" class="lt-btn primary" onclick="switchEditMode('normal')">☀️ Clear Sky</button>
+                <button type="button" id="lt-mode-radar" class="lt-btn" onclick="switchEditMode('radar_active')">🌧️ When Radar Shows</button>
             </div>
-            
-            <div class="panel" style="padding: 0; display: flex; flex-direction: column; min-height: 0;">
-                <div class="panel-header">
-                    {% if events and events.today_display %}
-                        {{ events.today_display.month }} {{ events.today_display.day | int }} &mdash; {{ events.today_display.weekday | upper }}
-                    {% else %}
-                        TODAY
-                    {% endif %}
-                </div>
-                <div style="padding: 20px; flex-grow: 1; overflow-y: auto;">
-                    {% if events and events.today %}
-                        <div style="display: flex; flex-direction: column; gap: 14px;">
-                        {% for e in events.today %}
-                            <div style="background: rgba(255, 255, 255, var(--panel-bg-opacity, 0.35)); border-radius: 14px; padding: 16px 20px; box-shadow: 0 3px 10px rgba(0,0,0,0.04); border: 1px solid rgba(255, 255, 255, 0.8); cursor: pointer; transition: transform 0.1s ease; {% if e.time_str == 'All day' %}background-color: rgba(232, 240, 254, var(--panel-bg-opacity, 0.35)); border-left: 5px solid #1a73e8;{% else %}border-left: 5px solid #34a853;{% endif %}" onmousedown="this.style.transform='scale(0.98)'" onmouseup="this.style.transform='scale(1)'" onclick="openEventModal(this)" data-summary="{{ e.summary | e }}" data-start="{{ e.time_str }}" data-end="{{ e.end_time_str }}" data-loc="{{ e.location | e }}" data-desc="{{ e.description | e }}">
-                                <div style="color: #1a73e8; font-weight: 700; font-size: 1.15rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #1a73e8;"></span>
-                                    {{ e.time_str }}{% if e.end_time_str %} - {{ e.end_time_str }}{% endif %}
-                                </div>
-                                <div style="color: #000000; font-weight: 700; font-size: 1.45rem; line-height: 1.3;">{{ e.summary }}</div>
-                                {% if e.location %}
-                                <div style="color: #000000; font-size: 1.05rem; margin-top: 6px; font-weight: 500;">📍 {{ e.location }}</div>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                        </div>
-                    {% elif events and events.today_display %}
-                        <div style="color: #70757a; font-size: 1.2rem; font-style: italic; text-align: center; padding: 40px 0;">No events scheduled today</div>
-                    {% else %}
-                        <div style="color: #9aa0a6; font-size: 1.1rem; text-align: center;">Error loading today's events</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="panel schedule-box" style="padding: 0;">
-                <div class="panel-header">Schedule</div>
-                <div class="schedule-content">
-                    {% if events and events.future %}
-                        {% for date_str, day_events in events.future | groupby('full_date') %}
-                            {% set first = day_events[0] %}
-                            <div class="day-card">
-                                <div class="date-col {% if first.is_today %}today{% endif %}">
-                                    <div class="schedule-date-square">
-                                        <div class="sched-month">{{ first.month_str }}</div>
-                                        <div class="sched-day">{{ first.day_num }}</div>
-                                    </div>
-                                    <div class="sched-weekday">{{ first.day_name_full }}</div>
-                                </div>
-                                <div class="events-stack">
-                                    {% for event in day_events %}
-                                        <div class="event-row {% if event.time_str == 'All day' %}event-row-all-day{% endif %}" onclick="openEventModal(this)" data-summary="{{ event.summary | e }}" data-start="{{ event.time_str }}" data-end="{{ event.end_time_str }}" data-loc="{{ event.location | e }}" data-desc="{{ event.description | e }}">
-                                            <div class="time-col">
-                                                <div><span class="dot"></span>{{ event.time_str }}</div>
-                                                {% if event.end_time_str %}<div style="margin-left: 14px; font-size: 0.75rem; color: #9aa0a6;">to {{ event.end_time_str }}</div>{% endif %}
-                                            </div>
-                                            <div class="event-col">{{ event.summary }}</div>
-                                        </div>
-                                    {% endfor %}
-                                </div>
-                            </div>
-                        {% endfor %}
-                    {% else %}
-                        <div style="text-align:center; padding: 20px; color: #70757a;">No upcoming events found.</div>
-                    {% endif %}
-                </div>
+            <div class="lt-group" id="lt-add-tray"></div>
+            <div class="lt-group">
+                <select id="lt-preset-select" class="lt-select">
+                    <option value="">Saved Layouts...</option>
+                </select>
+                <button type="button" class="lt-btn" onclick="loadSelectedPreset()">Load</button>
+                <button type="button" class="lt-btn" onclick="deleteSelectedPreset()" title="Delete selected layout" style="background:rgba(234,67,53,0.28);border-color:rgba(234,67,53,0.7);">🗑️</button>
+                <button type="button" class="lt-btn" onclick="saveAsPreset()">Save Preset</button>
+                <button type="button" class="lt-btn" onclick="resetDefaultLayout()">↺ Default</button>
+                <button type="button" class="lt-btn" onclick="cancelLayoutEdit()">✕ Cancel</button>
+                <button type="button" class="lt-btn primary" onclick="saveLayoutEdit()">✓ Save &amp; Done</button>
             </div>
         </div>
+        <div id="offscreen-tabs"></div>
 
-        <div id="bottom-section" class="bottom-section {% if weather and weather.show_radar and (radar_enabled is not defined or radar_enabled) %}bottom-with-radar{% else %}bottom-full-width{% endif %}">
-            
-            <div id="radar-panel" class="panel radar-box" style="{% if not (weather and weather.show_radar and (radar_enabled is not defined or radar_enabled)) %}display: none;{% endif %} position: relative;">
-                <div id="radar-container" style="height: 100%; width: 100%; z-index: 1;"></div>
-                <div id="radar-timestamp" style="position: absolute; bottom: 12px; right: 12px; z-index: 1000; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px); color: #ffffff; padding: 5px 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.25); pointer-events: none; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
+        <div class="grid-stack" id="dashboard-grid">
+            <div class="grid-stack-item" gs-id="clock" gs-x="0" gs-y="0" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="1">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('clock')">×</button>
+                    <div class="panel time-box" id="live-clock">12:00<span>PM</span></div>
+                </div>
             </div>
 
-            <div class="panel forecast-wrapper">
-                
-                <div class="forecast-grid">
-                    {% if weather and weather.daily %}
-                        {% for day in weather.daily %}
-                        <div class="day-column">
-                            <div style="position: absolute; top: 25px; left: 20px;">
-                                <strong style="text-transform: uppercase; font-size: 1.3rem; letter-spacing: 1px;">{{ day.name }}</strong>
-                            </div>
-                            
-                            {% set forecast = day.short_forecast | lower %}
-                            <div style="position: absolute; top: 10px; right: 25px; font-size: clamp(2.25rem, 3.4vw, 4.1rem); line-height: 1; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">
-                                {% if day.rain_chance|int >= 40 and ('storm' in forecast or 'thunder' in forecast) %}⛈️
-                                {% elif day.rain_chance|int >= 30 %}🌧️
-                                {% elif 'cloud' in forecast or 'overcast' in forecast %}☁️
-                                {% elif 'partly' in forecast %}⛅
-                                {% else %}☀️{% endif %}
-                            </div>
-
-                            <div class="temp-block">
-                                <div class="temp-high-group">
-                                    <span class="temp-label-high">High</span>
-                                    <span class="temp-number">{{ day.high }}&deg;</span>
-                                </div>
-                                <span class="temp-slash">/</span>
-                                <div class="temp-low-group">
-                                    <span class="temp-number">{{ day.low }}&deg;</span>
-                                    <span class="temp-label-low">Low</span>
-                                </div>
-                            </div>
-                            <div style="font-weight: bold; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; gap: 14px;">
-                                <div style="display: flex; align-items: center; gap: 4px;">
-                                    <span style="font-size: 1.3rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">🌧️</span>
-                                    <span style="color: #1a73e8;">{{ day.rain_chance }}%</span>
-                                </div>
-                                {% if day.humidity is not none %}
-                                <div style="display: flex; align-items: center; gap: 4px;">
-                                    <span style="font-size: 1.2rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">💧</span>
-                                    <span style="color: #0b57d0;">{{ day.humidity }}%</span>
-                                </div>
-                                {% endif %}
+            {% for school_code, meta in school_menus.items() %}
+            {% set school_data = lunches.get(school_code, {}) %}
+            {% set school_today = school_data.get('today') %}
+            <div class="grid-stack-item" gs-id="{{ meta.widget_id }}" gs-x="0" gs-y="2" gs-w="3" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('{{ meta.widget_id }}')">×</button>
+                    <div class="panel lunch-box" id="widget-{{ meta.widget_id }}">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <h3 style="margin: 0; color: #000000; cursor: pointer;" onclick="openSchoolLunchModal('{{ school_code }}', 'today')">{{ meta.short }} Lunch</h3>
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); openSchoolLunchModal('{{ school_code }}', 'today')">FULL MENU</span>
+                                <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); openSchoolLunchModal('{{ school_code }}', 'tomorrow')">{{ school_data.get('tomorrow_button_label', 'TOMORROW') }}</span>
                             </div>
                         </div>
-                        {% endfor %}
-                    {% else %}
-                        <div style="grid-column: 1 / -1; text-align: center; color: #70757a;">Weather data temporarily unavailable</div>
-                    {% endif %}
+                        <div style="flex-grow: 1; overflow-y: auto; font-size: 1.05rem; cursor: pointer;" onclick="openSchoolLunchModal('{{ school_code }}', 'today')">
+                            <ul style="margin: 0; padding-left: 20px; color: #000000; font-weight: 600; line-height: 1.6;">
+                                {% if school_today and school_today.entrees %}
+                                    {% for item in school_today.entrees %}
+                                        <li style="color: #000000; margin-bottom: 3px;">
+                                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.8rem; opacity: 0.65;">📷</span></span>
+                                        </li>
+                                    {% endfor %}
+                                {% else %}
+                                    <li style="color: #000000; font-style: italic;">No menu data for today</li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            <script id="school-lunches-json" type="application/json">{{ lunches | tojson }}</script>
+
+            <div class="grid-stack-item" gs-id="activity" gs-x="0" gs-y="5" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('activity')">×</button>
+                    <div class="panel activity-box" id="widget-activity">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px;">
+                            <h3 style="margin: 0; color: #000000; font-weight: 700;">School Activity</h3>
+                            <span style="font-size: 0.75rem; color: #1a73e8; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;" onclick="event.stopPropagation(); document.getElementById('tomorrow-activity-modal-overlay').style.display='flex'">{{ tomorrow_activity_button_label or 'TOMORROW' }}</span>
+                        </div>
+                        <div style="font-size: 1.05rem; color: #000000; line-height: 1.4;">
+                            {% if activity is string %}
+                                <span style="color: #000000; font-weight: 700; {% if activity == 'No School Today!' %}font-style: italic;{% endif %}">{{ activity }}</span>
+                            {% elif activity %}
+                                {% for child, act in activity.items() %}
+                                    <div style="margin-bottom: 4px; color: #000000;"><strong>{{ child }}:</strong> <span style="color: #000000; font-weight: 600;">{{ act }}</span></div>
+                                {% endfor %}
+                            {% else %}
+                                <span style="color: #000000; font-style: italic; font-weight: 600;">No School Today!</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="clothing" gs-x="0" gs-y="7" gs-w="3" gs-h="2" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('clothing')">×</button>
+                    <div class="panel clothing-box" id="clothing-panel"{% if not clothing_enabled %} style="display: none;"{% endif %}>
+                        <h3 style="margin-top: 0; margin-bottom: 8px; color: #000000; font-size: 1.25rem; font-weight: 700;">What Do I Wear?</h3>
+                        {% if weather and weather.clothing %}
+                            <ul style="margin: 0; padding-left: 20px; font-size: 1rem; color: #000000; font-weight: 600; line-height: 1.5;">
+                            {% for item in weather.clothing %}
+                                <li style="color: #000000; margin-bottom: 3px;">{{ item }}</li>
+                            {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p style="font-size: 0.95rem; font-style: italic; color: #000000; font-weight: 600; margin: 0;">Data unavailable</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="todo" gs-x="0" gs-y="7" gs-w="2" gs-h="2" gs-min-w="1" gs-min-h="1">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('todo')">×</button>
+                    <div class="panel" id="widget-todo" onclick="openTodoModal()" title="Morning To-Do Checklist">
+                        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Morning Checklist">
+                            <rect x="6" y="6" width="52" height="52" rx="14" stroke="#188038" stroke-width="5" fill="rgba(24,128,56,0.14)"/>
+                            <path d="M18 33L28 43L46 21" stroke="#188038" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="temp" gs-x="3" gs-y="0" gs-w="2" gs-h="9" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('temp')">×</button>
+                    <div class="panel" id="widget-temp">
+                        <div class="temp-pair">
+                            <div class="temp-stat">
+                                <div class="temp-stat-label">Right Now</div>
+                                <div class="temp-stat-value">
+                                    {% if weather and weather.current_temp is not none %}
+                                        {{ weather.current_temp }}&deg;
+                                    {% else %}
+                                        --&deg;
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% if weather and weather.feels_like is not none %}
+                            <div class="temp-stat">
+                                <div class="temp-stat-label">Feels Like</div>
+                                <div class="temp-stat-value">{{ weather.feels_like }}&deg;</div>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% if weather and weather.humidity is not none %}
+                            <div class="temp-humidity">Humidity {{ weather.humidity }}%</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="today" gs-x="5" gs-y="0" gs-w="4" gs-h="9" gs-min-w="3" gs-min-h="3">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('today')">×</button>
+                    <div class="panel" id="widget-today" style="padding: 0; display: flex; flex-direction: column; min-height: 0;">
+                        <div class="panel-header">
+                            {% if events and events.today_display %}
+                                {{ events.today_display.month }} {{ events.today_display.day | int }} &mdash; {{ events.today_display.weekday | upper }}
+                            {% else %}
+                                TODAY
+                            {% endif %}
+                        </div>
+                        <div style="padding: 20px; flex-grow: 1; overflow-y: auto;">
+                            {% if events and events.today %}
+                                <div style="display: flex; flex-direction: column; gap: 14px;">
+                                {% for e in events.today %}
+                                    <div style="background: rgba(255, 255, 255, var(--panel-bg-opacity, 0.35)); border-radius: 14px; padding: 16px 20px; box-shadow: 0 3px 10px rgba(0,0,0,0.04); border: 1px solid rgba(255, 255, 255, 0.8); cursor: pointer; transition: transform 0.1s ease; {% if e.time_str == 'All day' %}background-color: rgba(232, 240, 254, var(--panel-bg-opacity, 0.35)); border-left: 5px solid #1a73e8;{% else %}border-left: 5px solid #34a853;{% endif %}" onmousedown="this.style.transform='scale(0.98)'" onmouseup="this.style.transform='scale(1)'" onclick="openEventModal(this)" data-summary="{{ e.summary | e }}" data-start="{{ e.time_str }}" data-end="{{ e.end_time_str }}" data-loc="{{ e.location | e }}" data-desc="{{ e.description | e }}">
+                                        <div style="color: #1a73e8; font-weight: 700; font-size: 1.15rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+                                            <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #1a73e8;"></span>
+                                            {{ e.time_str }}{% if e.end_time_str %} - {{ e.end_time_str }}{% endif %}
+                                        </div>
+                                        <div style="color: #000000; font-weight: 700; font-size: 1.45rem; line-height: 1.3;">{{ e.summary }}</div>
+                                        {% if e.location %}
+                                        <div style="color: #000000; font-size: 1.05rem; margin-top: 6px; font-weight: 500;">📍 {{ e.location }}</div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                                </div>
+                            {% elif events and events.today_display %}
+                                <div style="color: #70757a; font-size: 1.2rem; font-style: italic; text-align: center; padding: 40px 0;">No events scheduled today</div>
+                            {% else %}
+                                <div style="color: #9aa0a6; font-size: 1.1rem; text-align: center;">Error loading today's events</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="schedule" gs-x="9" gs-y="0" gs-w="3" gs-h="9" gs-min-w="2" gs-min-h="3">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('schedule')">×</button>
+                    <div class="panel schedule-box" id="widget-schedule" style="padding: 0;">
+                        <div class="panel-header">Schedule</div>
+                        <div class="schedule-content">
+                            {% if events and events.future %}
+                                {% for date_str, day_events in events.future | groupby('full_date') %}
+                                    {% set first = day_events[0] %}
+                                    <div class="day-card">
+                                        <div class="date-col {% if first.is_today %}today{% endif %}">
+                                            <div class="schedule-date-square">
+                                                <div class="sched-month">{{ first.month_str }}</div>
+                                                <div class="sched-day">{{ first.day_num }}</div>
+                                            </div>
+                                            <div class="sched-weekday">{{ first.day_name_full }}</div>
+                                        </div>
+                                        <div class="events-stack">
+                                            {% for event in day_events %}
+                                                <div class="event-row {% if event.time_str == 'All day' %}event-row-all-day{% endif %}" onclick="openEventModal(this)" data-summary="{{ event.summary | e }}" data-start="{{ event.time_str }}" data-end="{{ event.end_time_str }}" data-loc="{{ event.location | e }}" data-desc="{{ event.description | e }}">
+                                                    <div class="time-col">
+                                                        <div><span class="dot"></span>{{ event.time_str }}</div>
+                                                        {% if event.end_time_str %}<div style="margin-left: 14px; font-size: 0.75rem; color: #9aa0a6;">to {{ event.end_time_str }}</div>{% endif %}
+                                                    </div>
+                                                    <div class="event-col">{{ event.summary }}</div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                <div style="text-align:center; padding: 20px; color: #70757a;">No upcoming events found.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="radar" gs-x="0" gs-y="9" gs-w="4" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('radar')">×</button>
+                    <div id="radar-panel" class="panel radar-box" style="{% if not (weather and weather.show_radar and (radar_enabled is not defined or radar_enabled)) %}display: none;{% endif %} position: relative;">
+                        <div id="radar-container" style="height: 100%; width: 100%; z-index: 1;"></div>
+                        <div id="radar-timestamp" style="position: absolute; bottom: 12px; right: 12px; z-index: 1000; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px); color: #ffffff; padding: 5px 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.25); pointer-events: none; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-stack-item" gs-id="forecast" gs-x="4" gs-y="9" gs-w="8" gs-h="3" gs-min-w="2" gs-min-h="2">
+                <div class="grid-stack-item-content widget-shell">
+                    <button type="button" class="widget-remove-btn" onclick="removeWidget('forecast')">×</button>
+                    <div class="panel forecast-wrapper" id="widget-forecast" onclick="openForecastModal()">
+                        <div class="forecast-grid">
+                            {% if weather and weather.daily %}
+                                {% for day in weather.daily %}
+                                <div class="day-column">
+                                    <div style="position: absolute; top: 25px; left: 20px;">
+                                        <strong style="text-transform: uppercase; font-size: 1.3rem; letter-spacing: 1px;">{{ day.name }}</strong>
+                                    </div>
+                                    
+                                    {% set forecast = day.short_forecast | lower %}
+                                    <div style="position: absolute; top: 10px; right: 25px; font-size: clamp(2.25rem, 3.4vw, 4.1rem); line-height: 1; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">
+                                        {% if day.rain_chance|int >= 40 and ('storm' in forecast or 'thunder' in forecast) %}⛈️
+                                        {% elif day.rain_chance|int >= 30 %}🌧️
+                                        {% elif 'cloud' in forecast or 'overcast' in forecast %}☁️
+                                        {% elif 'partly' in forecast %}⛅
+                                        {% else %}☀️{% endif %}
+                                    </div>
+
+                                    <div class="temp-block">
+                                        <div class="temp-high-group">
+                                            <span class="temp-label-high">High</span>
+                                            <span class="temp-number">{{ day.high }}&deg;</span>
+                                        </div>
+                                        <span class="temp-slash">/</span>
+                                        <div class="temp-low-group">
+                                            <span class="temp-number">{{ day.low }}&deg;</span>
+                                            <span class="temp-label-low">Low</span>
+                                        </div>
+                                    </div>
+                                    <div style="font-weight: bold; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; gap: 14px;">
+                                        <div style="display: flex; align-items: center; gap: 4px;">
+                                            <span style="font-size: 1.3rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">🌧️</span>
+                                            <span style="color: #1a73e8;">{{ day.rain_chance }}%</span>
+                                        </div>
+                                        {% if day.humidity is not none %}
+                                        <div style="display: flex; align-items: center; gap: 4px;">
+                                            <span style="font-size: 1.2rem; filter: drop-shadow(0px 0px 4px rgba(0,0,0,1)) drop-shadow(0px 0px 4px rgba(0,0,0,0.8));">💧</span>
+                                            <span style="color: #0b57d0;">{{ day.humidity }}%</span>
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div style="grid-column: 1 / -1; text-align: center; color: #70757a;">Weather data temporarily unavailable</div>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
     </div>
 
+    <div id="forecast-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 1280px; width: 94%; max-height: 90vh; overflow-y: auto; padding: 24px; box-sizing: border-box;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 18px;">
+                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">10-Day Forecast</h2>
+                <button onclick="document.getElementById('forecast-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
+            </div>
+            <div id="forecast-modal-grid" class="forecast-grid" style="min-height: 240px;"></div>
+        </div>
+    </div>
+
     <div id="lunch-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
         <div class="lunch-modal" onclick="event.stopPropagation()">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 15px;">
-                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Today's Menu</h2>
+                <h2 id="lunch-modal-title" style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Today's Menu</h2>
                 <button onclick="document.getElementById('lunch-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
             </div>
             
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Entrees</strong>
-            <ul style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if lunch and lunch.entrees %}
-                    {% for item in lunch.entrees %}
-                        <li style="color: #000000; margin-bottom: 6px;">
-                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">None</li>
-                {% endif %}
-            </ul>
+            <ul id="lunch-modal-entrees" style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
 
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Sides</strong>
-            <ul style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if lunch and lunch.sides %}
-                    {% for item in lunch.sides %}
-                        <li style="color: #000000; margin-bottom: 4px;">{{ item }}</li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">None</li>
-                {% endif %}
-            </ul>
+            <ul id="lunch-modal-sides" style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
         </div>
     </div>
 
@@ -796,37 +1252,17 @@
         <div class="lunch-modal" onclick="event.stopPropagation()">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 15px;">
                 <div>
-                    <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">{{ tomorrow_title or "Tomorrow's Menu" }}</h2>
-                    {% if tomorrow_date_str %}
-                        <div style="font-size: 0.95rem; color: #000000; font-weight: 700; margin-top: 2px;">{{ tomorrow_date_str }}</div>
-                    {% endif %}
+                    <h2 id="tomorrow-lunch-modal-title" style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">Tomorrow's Menu</h2>
+                    <div id="tomorrow-lunch-modal-date" style="font-size: 0.95rem; color: #000000; font-weight: 700; margin-top: 2px;"></div>
                 </div>
                 <button onclick="document.getElementById('tomorrow-lunch-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
             </div>
             
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Entrees</strong>
-            <ul style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if tomorrow_lunch and tomorrow_lunch.entrees %}
-                    {% for item in tomorrow_lunch.entrees %}
-                        <li style="color: #000000; margin-bottom: 6px;">
-                            <span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('{{ item | replace("'", "\\'") }}')">{{ item }} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">No menu data available</li>
-                {% endif %}
-            </ul>
+            <ul id="tomorrow-lunch-modal-entrees" style="margin: 8px 0 20px; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
 
             <strong style="color: #0b57d0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 800;">Sides</strong>
-            <ul style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;">
-                {% if tomorrow_lunch and tomorrow_lunch.sides %}
-                    {% for item in tomorrow_lunch.sides %}
-                        <li style="color: #000000; margin-bottom: 4px;">{{ item }}</li>
-                    {% endfor %}
-                {% else %}
-                    <li style="color: #444444; font-style: italic;">No menu data available</li>
-                {% endif %}
-            </ul>
+            <ul id="tomorrow-lunch-modal-sides" style="margin: 8px 0 0; padding-left: 22px; color: #000000; font-size: 1.15rem; font-weight: 600; line-height: 1.6;"></ul>
         </div>
     </div>
 
@@ -900,13 +1336,39 @@
     </div>
 
     <div id="help-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
-        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 600px; max-height: 85vh; overflow-y: auto;">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 720px; width: 92%; max-height: 85vh; overflow-y: auto;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 12px; margin-bottom: 15px;">
                 <h2 style="margin: 0; color: #3c4043; font-size: 1.4rem;">Family Center Guide</h2>
                 <button onclick="document.getElementById('help-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2rem; line-height: 1; color: #9aa0a6; cursor: pointer; padding: 0; margin-left: 15px;">&times;</button>
             </div>
-            <div style="color: #3c4043; font-size: 1rem; line-height: 1.6;">
-                {% include 'default/help.html' ignore missing %}
+            <div style="color: #3c4043; font-size: 0.96rem; line-height: 1.55;">
+                <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">📐 Customizing the Screen Layout (LAYOUT)</h3>
+                <ul style="margin: 0 0 16px; padding-left: 20px;">
+                    <li><strong>Enter Edit Mode:</strong> Click <strong>LAYOUT</strong> at the top-right. Move your mouse to the very top edge of the screen to slide down the toolbar.</li>
+                    <li><strong>Move &amp; Resize:</strong> Drag any widget to snap it onto the 12&times;12 grid, or drag its corner handles to resize.</li>
+                    <li><strong>Remove &amp; Add Widgets:</strong> Click the red <strong>&times;</strong> on any widget to remove it, or click a green <strong>+ Widget</strong> button in the top toolbar to add it back.</li>
+                    <li><strong>Clear Sky vs. When Radar Shows:</strong> Toggle between <strong>☀️ Clear Sky</strong> and <strong>🌧️ When Radar Shows</strong> in the toolbar to arrange separate layouts for normal weather and active radar. The dashboard switches between them automatically.</li>
+                    <li><strong>Save &amp; Revert Presets:</strong> Use <strong>Save Preset</strong> (autofills <em>Layout 1</em>, <em>Layout 2</em>, etc.) to store both views together, <strong>Saved Layouts &rarr; Load</strong> to revert anytime, <strong>🗑️</strong> to delete a saved preset, <strong>↺ Default</strong> to reset, or <strong>✓ Save &amp; Done</strong> to apply and lock the screen.</li>
+                </ul>
+
+                <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">📺 Interactive Dashboard Widgets</h3>
+                <ul style="margin: 0 0 16px; padding-left: 20px;">
+                    <li><strong>Morning Checklist:</strong> Tap the checkmark module to pop up each child's morning routine list. Tap items to check them off (with strikethrough); lists auto-reset daily and are editable in <strong>Config &rarr; To-Do Lists</strong>.</li>
+                    <li><strong>School Lunch:</strong> Tap <strong>FULL MENU</strong> for entrees and sides, <strong>TOMORROW</strong> (or next school day) for upcoming lunch, or tap any entree (📷) to view its photo.</li>
+                    <li><strong>School Activity:</strong> Shows each child's activity for today; tap <strong>TOMORROW</strong> for the next school day.</li>
+                    <li><strong>Today's Events &amp; Schedule:</strong> Tap any event for full time, location, and details. Scrolling the <strong>Schedule</strong> automatically snaps back to the top after your configured idle time.</li>
+                    <li><strong>Forecast:</strong> Automatically fits as many day cards as cleanly fit in the box. Tap the forecast widget anytime to pop up the full <strong>10-Day Forecast</strong>.</li>
+                    <li><strong>Weather Radar:</strong> Appears automatically during precipitation or active NWS alerts (when enabled). Tap the radar map to toggle full-screen view; tap any alert polygon for warning details.</li>
+                </ul>
+
+                <h3 style="margin: 0 0 8px; color: #1a73e8; font-size: 1.05rem;">⚙️ Dashboard Settings (CONFIG)</h3>
+                <ul style="margin: 0; padding-left: 20px;">
+                    <li><strong>Display &amp; Radar:</strong> Toggle Weather Radar, Test Weather Radar (force radar visible), Location Resolver, What Do I Wear card, Radar Loop, Radar Clutter/Color Filter (Clean, Shift Spectrum, Raw), Radar &amp; Forecast Coordinates, Radar/Schedule Reset Idle Times, Panel Opacity slider, Family Photo Screensaver (auto-plays photos from Google Drive <code>Family</code> folder when idle; tap anywhere to dismiss), Monitor Nighttime Shutoff schedule, Automatic Nightly Updates, and Memory Reload.</li>
+                    <li><strong>Backgrounds:</strong> Upload photos, delete (<strong>&times;</strong>) uploaded backgrounds, choose Pure Black / Default / custom photos, or enable timed rotation.</li>
+                    <li><strong>School Activities &amp; Lunch Menu:</strong> Manage kids' Monday&ndash;Friday activities and upload monthly <code>menu.json</code> schedules.</li>
+                    <li><strong>Entree Photos:</strong> Upload and match photos to school lunch entree names.</li>
+                    <li><strong>Calendars:</strong> Choose which calendars from your Google account to display on the dashboard.</li>
+                </ul>
             </div>
         </div>
     </div>
@@ -923,6 +1385,7 @@
                 <button type="button" class="config-tab-btn active" id="tab-btn-general" onclick="switchConfigTab('general')">⚙️ Display & Radar</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-backgrounds" onclick="switchConfigTab('backgrounds')">🖼️ Backgrounds</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-activities" onclick="switchConfigTab('activities')">🎒 School Activities</button>
+                <button type="button" class="config-tab-btn" id="tab-btn-todo" onclick="switchConfigTab('todo'); loadTodoConfig();">✅ To-Do Lists</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-menu" onclick="switchConfigTab('menu')">🍽️ Lunch Menu</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-entrees" onclick="switchConfigTab('entrees'); loadEntreePhotos();">📷 Entree Photos</button>
                 <button type="button" class="config-tab-btn" id="tab-btn-calendars" onclick="switchConfigTab('calendars'); loadCalendarsConfig();">📅 Calendars</button>
@@ -938,6 +1401,16 @@
                         </div>
                         <label class="switch">
                             <input type="checkbox" id="enable-radar-toggle" onchange="saveConfig()">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div>
+                            <strong style="color: #3c4043; font-size: 1.05rem;">Test Weather Radar</strong>
+                            <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Force radar visible on screen to verify layout and map rendering</div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="test-radar-toggle" onchange="saveConfig()">
                             <span class="slider"></span>
                         </label>
                     </div>
@@ -985,8 +1458,8 @@
                     <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <div>
-                                <strong style="color: #3c4043; font-size: 1.05rem;">Radar Coordinates</strong>
-                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Paste latitude and longitude (e.g. <code>35.3859, -94.3985</code>)</div>
+                                <strong style="color: #3c4043; font-size: 1.05rem;">Radar &amp; Forecast Coordinates</strong>
+                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Center point for radar, alerts, and weather forecasts (e.g. <code>35.3859, -94.3985</code>)</div>
                             </div>
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center; margin-top: 4px;">
@@ -1011,6 +1484,75 @@
                             <span id="panel-opacity-val" style="font-size: 1rem; font-weight: 700; color: #1a73e8; min-width: 45px; text-align: right;">35%</span>
                         </div>
                         <input type="range" id="panel-opacity-slider" min="10" max="100" value="35" step="1" oninput="applyPanelOpacity(this.value)" onchange="saveConfig()" style="width: 100%; margin-top: 6px; accent-color: #1a73e8; cursor: pointer;">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <strong style="color: #3c4043; font-size: 1.05rem;">Family Photo Screensaver</strong>
+                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Slideshow from Google Drive root folder when idle; tap to dismiss</div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="screensaver-enabled-toggle" onchange="saveConfig()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Drive Folder:
+                                <input type="text" id="screensaver-folder" value="Family" onchange="saveConfig()" style="width: 110px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Idle (Min):
+                                <input type="number" id="screensaver-idle-minutes" value="5" min="1" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Slide (Sec):
+                                <input type="number" id="screensaver-slide-seconds" value="15" min="3" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
+                        </div>
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                            <span id="screensaver-status" style="font-size: 0.82rem; color: #5f6368; font-weight: 600;">Checking Google Drive photos...</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" onclick="syncScreensaverNow()" style="padding: 5px 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">↻ Sync Drive</button>
+                                <button type="button" onclick="previewScreensaver()" style="padding: 5px 12px; background: #34a853; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">▶ Preview</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <strong style="color: #3c4043; font-size: 1.05rem;">Monitor Nighttime Shutoff</strong>
+                                <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Turn off kiosk HDMI overnight; wake on touch/key/mouse</div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="monitor-sleep-enabled-toggle" onchange="saveConfig()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Off At:
+                                <input type="time" id="monitor-off-time" value="22:00" onchange="saveConfig()" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                On At:
+                                <input type="time" id="monitor-on-time" value="06:00" onchange="saveConfig()" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;">
+                            </label>
+                            <label style="font-size: 0.85rem; color: #3c4043; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                                Wake Idle (Min):
+                                <input type="number" id="monitor-idle-minutes" value="5" min="1" onchange="saveConfig()" style="width: 64px; padding: 5px 6px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; text-align: center;">
+                            </label>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);">
+                        <div>
+                            <strong style="color: #3c4043; font-size: 1.05rem;">Automatic Nightly Updates</strong>
+                            <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">Allow nightly GitHub update timer to pull new releases from main</div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="auto-update-enabled-toggle" onchange="saveConfig()">
+                            <span class="slider"></span>
+                        </label>
                     </div>
                     <div style="padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05); text-align: center;">
                         <button onclick="window.location.reload()" style="background: #ea4335; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.85rem; letter-spacing: 0.5px; width: 100%;">↻ Reload Dashboard (Clear Memory)</button>
@@ -1071,14 +1613,59 @@
                 </div>
             </div>
 
+            <!-- Tab: Morning To-Do Lists -->
+            <div id="config-tab-todo" class="config-tab-pane config-scrollable">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 2px;">
+                    <div>
+                        <strong style="color: #3c4043; font-size: 1.05rem;">Morning To-Do Lists</strong>
+                        <div style="font-size: 0.85rem; color: #70757a;">Create a morning check-off list for each child (auto-resets daily).</div>
+                    </div>
+                    <button type="button" onclick="addTodoKid()" style="background: #1a73e8; color: #ffffff; border: none; padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px; box-shadow: 0 2px 5px rgba(26,115,232,0.3);">
+                        ＋ Add Child
+                    </button>
+                </div>
+
+                <div id="kids-todo-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+
+                <div style="margin-top: 14px; padding: 12px 14px; background: rgba(0,0,0,0.03); border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <strong style="color: #3c4043; font-size: 0.95rem;">Completion Reward Photo</strong>
+                        <div style="font-size: 0.82rem; color: #70757a; margin-top: 2px;">Dissolves into the To-Do box when every task is checked off.</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <img id="todo-reward-preview" src="" alt="" style="display: none; width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1;">
+                        <label style="background: #1a73e8; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                            📷 Choose Photo
+                            <input type="file" accept="image/*" style="display: none;" onchange="uploadTodoRewardPhoto(this)">
+                        </label>
+                        <button type="button" id="todo-reward-remove-btn" onclick="removeTodoRewardPhoto()" style="display: none; background: #fce8e6; color: #d93025; border: 1px solid #f5c2c7; padding: 7px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">🗑️</button>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
+                    <span id="todo-save-status" style="font-size: 0.9rem; font-weight: 700;"></span>
+                    <button type="button" onclick="saveTodoConfig()" style="background: #34a853; color: #ffffff; border: none; padding: 9px 20px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: 0 2px 6px rgba(52,168,83,0.3);">
+                        💾 Save To-Do Lists
+                    </button>
+                </div>
+            </div>
+
             <!-- Tab 4: School Lunch Menu -->
             <div id="config-tab-menu" class="config-tab-pane config-scrollable">
                 <div style="display: flex; flex-direction: column; gap: 12px; background: rgba(0,0,0,0.03); padding: 14px; border-radius: 10px;">
-                    <div>
-                        <strong style="color: #3c4043; font-size: 1.05rem;">Upload Monthly Menu JSON</strong>
-                        <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">
-                            Upload a <code>menu.json</code> file containing monthly meals. New dates will be automatically merged into the existing schedule.
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div>
+                            <strong style="color: #3c4043; font-size: 1.05rem;">School &amp; Monthly Menu JSON</strong>
+                            <div style="font-size: 0.85rem; color: #70757a; margin-top: 2px;">
+                                Select a school and upload its <code>*_menu.json</code> file. New dates merge automatically.
+                            </div>
                         </div>
+                        <select id="menu-school-select" onchange="loadMenuOverview()" style="padding: 7px 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 0.9rem; background: #fff; color: #3c4043; font-weight: 600; cursor: pointer;">
+                            <option value="ps">Primary School (ps_menu.json)</option>
+                            <option value="is" selected>Intermediate School (is_menu.json)</option>
+                            <option value="ms">Middle School (ms_menu.json)</option>
+                            <option value="hs">High School (hs_menu.json)</option>
+                        </select>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 15px; margin-top: 4px;">
@@ -1125,9 +1712,11 @@
                             </div>
                         </div>
                         <div style="display: flex; gap: 8px;">
-                            <button type="button" onclick="triggerBasketballSync()" id="sync-basketball-btn" style="padding: 6px 12px; background: #fff; border: 1px solid #f59e0b; color: #b45309; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);" title="Sync Kiki & Claire basketball schedules into Google Family Calendar">
+                            {% if has_basketball_sync %}
+                            <button type="button" onclick="triggerBasketballSync()" id="sync-basketball-btn" style="padding: 6px 12px; background: #fff; border: 1px solid #f59e0b; color: #b45309; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);" title="Sync configured basketball schedules into your Google Calendar">
                                 🏀 Sync Basketball
                             </button>
+                            {% endif %}
                             <button type="button" onclick="loadCalendarsConfig(true)" style="padding: 6px 12px; background: #fff; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 🔄 Refresh List
                             </button>
@@ -1137,6 +1726,7 @@
                     <!-- Notice banner -->
                     <div id="calendar-sync-notice" style="display: none; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; line-height: 1.4;"></div>
 
+                    {% if has_basketball_sync %}
                     <!-- Basketball auto-sync interval setting -->
                     <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px;">
                         <div>
@@ -1153,6 +1743,7 @@
                             <span style="font-size: 0.85rem; color: #5f6368; font-weight: 500;">min</span>
                         </div>
                     </div>
+                    {% endif %}
 
                     <!-- Calendars list -->
                     <div id="calendar-list-container" style="display: flex; flex-direction: column; gap: 10px; margin-top: 6px;">
@@ -1172,10 +1763,8 @@
         </div>
     </div>
 
-    <div id="blackout-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #000; z-index: 20000; cursor: pointer;" onclick="snoozeBlackout()"></div>
-
     <script>
-        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35 };
+        let bgConfig = { rotate: false, interval: 300, selected: [], available: [], enable_radar: true, test_radar: false, radar_loop: true, radar_filter_mode: 'clean', radar_reset_interval: 10, schedule_reset_interval: 15, panel_opacity: 35, screensaver_enabled: true, screensaver_folder: 'Family', screensaver_idle_minutes: 5, screensaver_slide_seconds: 15, monitor_sleep_enabled: true, monitor_off_time: '22:00', monitor_on_time: '06:00', monitor_idle_minutes: 5, auto_update_enabled: true };
         let currentBgIndex = 0;
         let bgRotationInterval = null;
         let currentRadarLat = {{ radar_lat | default(home_lat) | default(0.0) }};
@@ -1196,6 +1785,7 @@
                 const res = await fetch('/api/bg-settings?t=' + Date.now(), { cache: 'no-store' });
                 bgConfig = await res.json();
                 if (bgConfig.enable_radar === undefined) bgConfig.enable_radar = true;
+                if (bgConfig.test_radar === undefined) bgConfig.test_radar = false;
                 if (bgConfig.enable_location_resolver === undefined) bgConfig.enable_location_resolver = true;
                 if (bgConfig.enable_clothing === undefined) bgConfig.enable_clothing = true;
                 if (bgConfig.radar_coords === undefined) bgConfig.radar_coords = "{{ radar_lat | default(home_lat) | default('') }}, {{ radar_lon | default(home_lon) | default('') }}".trim();
@@ -1204,10 +1794,21 @@
                 if (bgConfig.radar_reset_interval === undefined) bgConfig.radar_reset_interval = 10;
                 if (bgConfig.schedule_reset_interval === undefined) bgConfig.schedule_reset_interval = 15;
                 if (bgConfig.panel_opacity === undefined) bgConfig.panel_opacity = 35;
+                if (bgConfig.screensaver_enabled === undefined) bgConfig.screensaver_enabled = true;
+                if (bgConfig.screensaver_folder === undefined) bgConfig.screensaver_folder = 'Family';
+                if (bgConfig.screensaver_idle_minutes === undefined) bgConfig.screensaver_idle_minutes = 5;
+                if (bgConfig.screensaver_slide_seconds === undefined) bgConfig.screensaver_slide_seconds = 15;
+                if (bgConfig.monitor_sleep_enabled === undefined) bgConfig.monitor_sleep_enabled = true;
+                if (bgConfig.monitor_off_time === undefined) bgConfig.monitor_off_time = '22:00';
+                if (bgConfig.monitor_on_time === undefined) bgConfig.monitor_on_time = '06:00';
+                if (bgConfig.monitor_idle_minutes === undefined) bgConfig.monitor_idle_minutes = 5;
+                if (bgConfig.auto_update_enabled === undefined) bgConfig.auto_update_enabled = true;
 
                 document.getElementById('rotate-toggle').checked = bgConfig.rotate;
                 document.getElementById('rotate-interval').value = bgConfig.interval || 300;
                 document.getElementById('enable-radar-toggle').checked = bgConfig.enable_radar;
+                const testRadarToggle = document.getElementById('test-radar-toggle');
+                if (testRadarToggle) testRadarToggle.checked = Boolean(bgConfig.test_radar);
                 document.getElementById('enable-location-resolver-toggle').checked = bgConfig.enable_location_resolver;
                 document.getElementById('enable-clothing-toggle').checked = bgConfig.enable_clothing;
                 const coordsInput = document.getElementById('radar-coords');
@@ -1222,9 +1823,29 @@
                 if (slider) slider.value = bgConfig.panel_opacity;
                 applyPanelOpacity(bgConfig.panel_opacity);
 
+                const ssToggle = document.getElementById('screensaver-enabled-toggle');
+                if (ssToggle) ssToggle.checked = Boolean(bgConfig.screensaver_enabled);
+                const ssFolder = document.getElementById('screensaver-folder');
+                if (ssFolder) ssFolder.value = bgConfig.screensaver_folder || 'Family';
+                const ssIdle = document.getElementById('screensaver-idle-minutes');
+                if (ssIdle) ssIdle.value = bgConfig.screensaver_idle_minutes || 5;
+                const ssSlide = document.getElementById('screensaver-slide-seconds');
+                if (ssSlide) ssSlide.value = bgConfig.screensaver_slide_seconds || 15;
+                const msToggle = document.getElementById('monitor-sleep-enabled-toggle');
+                if (msToggle) msToggle.checked = bgConfig.monitor_sleep_enabled !== false;
+                const msOff = document.getElementById('monitor-off-time');
+                if (msOff) msOff.value = bgConfig.monitor_off_time || '22:00';
+                const msOn = document.getElementById('monitor-on-time');
+                if (msOn) msOn.value = bgConfig.monitor_on_time || '06:00';
+                const msIdle = document.getElementById('monitor-idle-minutes');
+                if (msIdle) msIdle.value = bgConfig.monitor_idle_minutes || 5;
+                const auToggle = document.getElementById('auto-update-enabled-toggle');
+                if (auToggle) auToggle.checked = bgConfig.auto_update_enabled !== false;
+                if (typeof loadScreensaverPhotos === 'function') loadScreensaverPhotos();
+
                 renderThumbnails();
                 applyBackground();
-                toggleRadarView(backendShowRadar && bgConfig.enable_radar);
+                toggleRadarView((backendShowRadar && bgConfig.enable_radar) || Boolean(bgConfig.test_radar));
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
                 if (typeof resetScheduleScrollTimer === 'function') {
@@ -1238,6 +1859,8 @@
             bgConfig.rotate = document.getElementById('rotate-toggle').checked;
             bgConfig.interval = parseInt(document.getElementById('rotate-interval').value, 10) || 300;
             bgConfig.enable_radar = document.getElementById('enable-radar-toggle').checked;
+            const testRadarToggle = document.getElementById('test-radar-toggle');
+            bgConfig.test_radar = testRadarToggle ? testRadarToggle.checked : false;
             bgConfig.enable_location_resolver = document.getElementById('enable-location-resolver-toggle').checked;
             bgConfig.enable_clothing = document.getElementById('enable-clothing-toggle').checked;
             const coordsInput = document.getElementById('radar-coords');
@@ -1252,6 +1875,24 @@
             bgConfig.schedule_reset_interval = parseInt(document.getElementById('schedule-reset').value, 10) || 15;
             const opacityVal = parseInt(document.getElementById('panel-opacity-slider').value, 10);
             bgConfig.panel_opacity = isNaN(opacityVal) ? 35 : opacityVal;
+            const ssToggle = document.getElementById('screensaver-enabled-toggle');
+            bgConfig.screensaver_enabled = ssToggle ? ssToggle.checked : true;
+            const ssFolder = document.getElementById('screensaver-folder');
+            bgConfig.screensaver_folder = (ssFolder && ssFolder.value.trim()) ? ssFolder.value.trim() : 'Family';
+            const ssIdle = document.getElementById('screensaver-idle-minutes');
+            bgConfig.screensaver_idle_minutes = Math.max(1, parseInt(ssIdle ? ssIdle.value : '5', 10) || 5);
+            const ssSlide = document.getElementById('screensaver-slide-seconds');
+            bgConfig.screensaver_slide_seconds = Math.max(3, parseInt(ssSlide ? ssSlide.value : '15', 10) || 15);
+            const msToggle = document.getElementById('monitor-sleep-enabled-toggle');
+            bgConfig.monitor_sleep_enabled = msToggle ? msToggle.checked : true;
+            const msOff = document.getElementById('monitor-off-time');
+            bgConfig.monitor_off_time = (msOff && msOff.value) ? msOff.value : '22:00';
+            const msOn = document.getElementById('monitor-on-time');
+            bgConfig.monitor_on_time = (msOn && msOn.value) ? msOn.value : '06:00';
+            const msIdle = document.getElementById('monitor-idle-minutes');
+            bgConfig.monitor_idle_minutes = Math.max(1, parseInt(msIdle ? msIdle.value : '5', 10) || 5);
+            const auToggle = document.getElementById('auto-update-enabled-toggle');
+            bgConfig.auto_update_enabled = auToggle ? auToggle.checked : true;
 
             try {
                 await fetch('/api/bg-settings', {
@@ -1262,6 +1903,7 @@
                         interval: bgConfig.interval, 
                         selected: bgConfig.selected, 
                         enable_radar: bgConfig.enable_radar,
+                        test_radar: bgConfig.test_radar,
                         enable_location_resolver: bgConfig.enable_location_resolver,
                         enable_clothing: bgConfig.enable_clothing,
                         radar_coords: bgConfig.radar_coords,
@@ -1269,11 +1911,21 @@
                         radar_filter_mode: bgConfig.radar_filter_mode,
                         radar_reset_interval: bgConfig.radar_reset_interval,
                         schedule_reset_interval: bgConfig.schedule_reset_interval,
-                        panel_opacity: bgConfig.panel_opacity
+                        panel_opacity: bgConfig.panel_opacity,
+                        screensaver_enabled: bgConfig.screensaver_enabled,
+                        screensaver_folder: bgConfig.screensaver_folder,
+                        screensaver_idle_minutes: bgConfig.screensaver_idle_minutes,
+                        screensaver_slide_seconds: bgConfig.screensaver_slide_seconds,
+                        monitor_sleep_enabled: bgConfig.monitor_sleep_enabled,
+                        monitor_off_time: bgConfig.monitor_off_time,
+                        monitor_on_time: bgConfig.monitor_on_time,
+                        monitor_idle_minutes: bgConfig.monitor_idle_minutes,
+                        auto_update_enabled: bgConfig.auto_update_enabled
                     })
                 });
+                if (typeof resetScreensaverIdleTimer === 'function') resetScreensaverIdleTimer();
                 applyBackground();
-                toggleRadarView(backendShowRadar && bgConfig.enable_radar);
+                toggleRadarView((backendShowRadar && bgConfig.enable_radar) || Boolean(bgConfig.test_radar));
                 toggleClothingView(bgConfig.enable_clothing);
                 updateRadarCoordsFromConfig();
                 if (typeof resetScheduleScrollTimer === 'function') {
@@ -1519,25 +2171,31 @@
 
         let currentMenuData = null;
 
+        function _selectedMenuSchool() {
+            const sel = document.getElementById('menu-school-select');
+            return sel ? sel.value : 'is';
+        }
+
         async function loadMenuOverview() {
             const listEl = document.getElementById('menu-preview-list');
             const countEl = document.getElementById('menu-total-count');
             if (!listEl) return;
+            const school = _selectedMenuSchool();
 
             try {
-                const res = await fetch('/api/menu?t=' + Date.now(), { cache: 'no-store' });
+                const res = await fetch(`/api/menu?school=${encodeURIComponent(school)}&t=${Date.now()}`, { cache: 'no-store' });
                 const data = await res.json();
                 currentMenuData = data;
 
                 if (countEl) {
-                    countEl.innerText = `${data.total_days || 0} days scheduled`;
+                    countEl.innerText = `${data.label || school.toUpperCase()}: ${data.total_days || 0} days scheduled`;
                 }
 
                 listEl.innerHTML = '';
                 if (!data.upcoming || data.upcoming.length === 0) {
                     listEl.innerHTML = `
                         <div style="text-align: center; padding: 20px; color: #70757a; background: rgba(0,0,0,0.02); border-radius: 8px; border: 1px dashed #ccc; font-size: 0.9rem;">
-                            No upcoming menu dates found. Upload a monthly <code>menu.json</code> file above.
+                            No upcoming menu dates found for ${escapeHtml(data.label || school)}. Upload a <code>${escapeHtml(school)}_menu.json</code> file above.
                         </div>
                     `;
                     return;
@@ -1580,6 +2238,7 @@
             }
 
             const formData = new FormData();
+            formData.append('school', _selectedMenuSchool());
             formData.append('file', file);
 
             try {
@@ -1692,6 +2351,7 @@
             if (!input.files || input.files.length === 0) return;
             const file = input.files[0];
             const formData = new FormData();
+            formData.append('school', _selectedMenuSchool());
             formData.append('file', file);
             formData.append('entree_name', entreeName);
 
@@ -1912,12 +2572,6 @@
     <script>
         const clockEl = document.getElementById('live-clock');
 
-        function snoozeBlackout() {
-            // Snooze the blackout for 5 minutes (300,000 ms) and persist across page reloads
-            sessionStorage.setItem('blackoutSnoozeUntil', Date.now() + 300000);
-            document.getElementById('blackout-overlay').style.display = 'none';
-        }
-
         function updateClock() {
             const now = new Date();
             let hours = now.getHours();
@@ -1926,21 +2580,6 @@
             const displayHours = hours % 12 ? hours % 12 : 12; 
             const displayMinutes = minutes < 10 ? '0' + minutes : minutes;
             clockEl.innerHTML = displayHours + ':' + displayMinutes + '<span>' + ampm + '</span>';
-
-            // Nighttime Blackout Logic (10:00 PM to 6:00 AM)
-            const blackoutOverlay = document.getElementById('blackout-overlay');
-            const snoozeUntil = parseInt(sessionStorage.getItem('blackoutSnoozeUntil') || '0', 10);
-            
-            // Wake the screen if snoozed
-            if ((hours >= 22 || hours < 6) && Date.now() > snoozeUntil) {
-                if (blackoutOverlay.style.display !== 'block') {
-                    blackoutOverlay.style.display = 'block';
-                }
-            } else {
-                if (blackoutOverlay.style.display !== 'none') {
-                    blackoutOverlay.style.display = 'none';
-                }
-            }
         }
         
         // Capture initial backend state
@@ -1967,48 +2606,52 @@
             const configModal = document.getElementById('config-modal-overlay');
             const isConfigOpen = configModal && configModal.style.display === 'flex';
 
-            const isRadarFullscreen = radarPanel.classList.contains('fullscreen-radar');
+            const isRadarFullscreen = Boolean(radarPanel && radarPanel.classList.contains('fullscreen-radar'));
             const isHelpOpen = helpModal && helpModal.style.display === 'flex';
+            const isLayoutEditing = document.body.classList.contains('layout-editing');
 
             // Block the page reload if the user has scrolled down in the schedule.
             // The 15-second inactivity timer will reset the scroll to 0, allowing the next reload.
             const schedContent = document.querySelector('.schedule-content');
             const isScrollingSchedule = schedContent && schedContent.scrollTop > 0;
 
-            if (!isRadarFullscreen && !isHelpOpen && !isLunchOpen && !isTomLunchOpen && !isTomActivityOpen && !isEntreePhotoOpen && !isEventOpen && !isConfigOpen && !isScrollingSchedule) {
+            if (!isLayoutEditing && !isRadarFullscreen && !isHelpOpen && !isLunchOpen && !isTomLunchOpen && !isTomActivityOpen && !isEntreePhotoOpen && !isEventOpen && !isConfigOpen && !isScrollingSchedule) {
                 // Fetch new data silently without a hard browser reload to preserve background transitions
-                fetch(window.location.href)
+                fetch(window.location.href, { cache: 'no-store' })
                     .then(res => res.text())
                     .then(html => {
                         const parser = new DOMParser();
                         const doc = parser.parseFromString(html, 'text/html');
                         
-                        // Targeted DOM swaps
-                        document.querySelector('.lunch-box').innerHTML = doc.querySelector('.lunch-box').innerHTML;
-                        document.querySelector('.activity-box').innerHTML = doc.querySelector('.activity-box').innerHTML;
-                        document.querySelector('.clothing-box').innerHTML = doc.querySelector('.clothing-box').innerHTML;
-                        document.querySelector('.col-temp .panel').innerHTML = doc.querySelector('.col-temp .panel').innerHTML;
-                        
-                        const todayPanel = document.querySelector('.top-section > .panel:not(.schedule-box)');
-                        const newTodayPanel = doc.querySelector('.top-section > .panel:not(.schedule-box)');
-                        if (todayPanel && newTodayPanel) todayPanel.innerHTML = newTodayPanel.innerHTML;
-                        
-                        document.querySelector('.schedule-box').innerHTML = doc.querySelector('.schedule-box').innerHTML;
-                        document.querySelector('.forecast-grid').innerHTML = doc.querySelector('.forecast-grid').innerHTML;
-                        document.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML = doc.querySelector('#lunch-modal-overlay .lunch-modal').innerHTML;
-                        const tomModal = document.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
-                        const newTomModal = doc.querySelector('#tomorrow-lunch-modal-overlay .lunch-modal');
-                        if (tomModal && newTomModal) tomModal.innerHTML = newTomModal.innerHTML;
+                        // Targeted DOM swaps inside modular widgets (preserves GridStack layout)
+                        const swapById = (id) => {
+                            const curEl = document.getElementById(id);
+                            const newEl = doc.getElementById(id);
+                            if (curEl && newEl) curEl.innerHTML = newEl.innerHTML;
+                        };
+                        swapById('widget-lunch');
+                        swapById('widget-lunch_ps');
+                        swapById('widget-lunch_ms');
+                        swapById('widget-lunch_hs');
+                        swapById('school-lunches-json');
+                        swapById('widget-activity');
+                        swapById('clothing-panel');
+                        swapById('widget-temp');
+                        swapById('widget-today');
+                        swapById('widget-schedule');
+                        swapById('widget-forecast');
+                        if (typeof fitForecastDays === 'function') fitForecastDays();
+                        if (typeof fitTempLayout === 'function') fitTempLayout();
                         const tomActModal = document.querySelector('#tomorrow-activity-modal-overlay .lunch-modal');
                         const newTomActModal = doc.querySelector('#tomorrow-activity-modal-overlay .lunch-modal');
                         if (tomActModal && newTomActModal) tomActModal.innerHTML = newTomActModal.innerHTML;
 
                         // Check if radar status needs to toggle
-                        const oldBottom = document.getElementById('bottom-section');
-                        const newBottom = doc.getElementById('bottom-section');
-                        const currentlyHasRadar = oldBottom.classList.contains('bottom-with-radar');
-                        const newBackendHasRadar = newBottom.classList.contains('bottom-with-radar');
-                        const newHasRadar = (bgConfig.enable_radar !== false) && newBackendHasRadar;
+                        const radarEl = document.getElementById('radar-panel');
+                        const newRadarEl = doc.getElementById('radar-panel');
+                        const currentlyHasRadar = Boolean(radarEl && radarEl.style.display !== 'none');
+                        const newBackendHasRadar = Boolean(newRadarEl && newRadarEl.style.display !== 'none');
+                        const newHasRadar = ((bgConfig.enable_radar !== false) && newBackendHasRadar) || Boolean(bgConfig.test_radar);
                         
                         if (currentlyHasRadar !== newHasRadar) {
                             toggleRadarView(newHasRadar);
@@ -2346,25 +2989,29 @@
             }
         }
 
+        let currentRadarShouldShow = false;
         function toggleRadarView(show) {
-            const bottomSection = document.getElementById('bottom-section');
-            const radarPanel = document.getElementById('radar-panel');
+            currentRadarShouldShow = Boolean((show && (bgConfig.enable_radar !== false)) || bgConfig.test_radar);
 
-            const shouldShow = show && (bgConfig.enable_radar !== false);
+            if (typeof applyActiveModeLayout === 'function' && !document.body.classList.contains('layout-editing')) {
+                applyActiveModeLayout();
+            }
 
-            if (shouldShow) {
-                bottomSection.classList.remove('bottom-full-width');
-                bottomSection.classList.add('bottom-with-radar');
+            const radarPanel = document.getElementById('radar-panel')
+                || (typeof widgetTemplates !== 'undefined' && widgetTemplates.radar
+                    ? widgetTemplates.radar.querySelector('#radar-panel')
+                    : null);
+            if (!radarPanel) return;
+
+            if (currentRadarShouldShow) {
                 radarPanel.style.display = 'block';
-
                 if (!mapInitialized) {
                     initRadar();
+                    setTimeout(() => { if (map) map.invalidateSize(); }, 200);
                 } else {
-                    setTimeout(() => { map.invalidateSize(); }, 100);
+                    setTimeout(() => { if (map) map.invalidateSize(); }, 100);
                 }
             } else {
-                bottomSection.classList.remove('bottom-with-radar');
-                bottomSection.classList.add('bottom-full-width');
                 radarPanel.style.display = 'none';
             }
         }
@@ -2378,19 +3025,25 @@
             map = L.map('radar-container', {
                 center: [currentRadarLat, currentRadarLon],
                 zoom: defaultZoom,
-                zoomControl: false,       // We will manually add this to position it
-                dragging: true,           
-                scrollWheelZoom: true,    // Enable scroll wheel zooming
-                attributionControl: false 
+                minZoom: 4,
+                maxZoom: 15,
+                zoomControl: false,
+                dragging: true,
+                touchZoom: true,
+                tap: true,
+                tapTolerance: 15,
+                scrollWheelZoom: true,
+                attributionControl: false
             });
-
-            // Add tiny +/- zoom controls to the top right
-            L.control.zoom({ position: 'topright' }).addTo(map);
 
             // Toggle fullscreen when tapping the map
             map.on('click', function() {
+                if (document.body.classList.contains('layout-editing')) return;
                 const radarPanel = document.getElementById('radar-panel');
-                radarPanel.classList.toggle('fullscreen-radar');
+                if (!radarPanel) return;
+                const isFull = radarPanel.classList.toggle('fullscreen-radar');
+                const gsItem = radarPanel.closest('.grid-stack-item');
+                if (gsItem) gsItem.classList.toggle('radar-fullscreen-item', isFull);
                 
                 // Force Leaflet to redraw tiles to fill the new screen dimensions
                 setTimeout(() => { map.invalidateSize(); }, 350);
@@ -2423,9 +3076,13 @@
             });
 
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { 
-                attribution: '&copy; Esri' 
+                attribution: '&copy; Esri',
+                maxNativeZoom: 16,
+                maxZoom: 16
             }).addTo(map);
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+                maxNativeZoom: 16,
+                maxZoom: 16
             }).addTo(map);
 
             radarLayers = []; // Reference the global array
@@ -2536,10 +3193,1094 @@
         }
 
         // Initialize state on page load based on backend Jinja variables and config
-        if (backendShowRadar && (bgConfig.enable_radar !== false)) {
+        if ((backendShowRadar && (bgConfig.enable_radar !== false)) || bgConfig.test_radar) {
             toggleRadarView(true);
         } else {
             toggleRadarView(false);
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
+    <script>
+        const SCHOOL_LABELS = {
+            ps: "Primary School",
+            is: "Intermediate School",
+            ms: "Middle School",
+            hs: "High School"
+        };
+
+        function openSchoolLunchModal(schoolCode, mode) {
+            const jsonEl = document.getElementById('school-lunches-json');
+            let allData = {};
+            try { allData = jsonEl ? JSON.parse(jsonEl.textContent) : {}; } catch (e) {}
+            const schoolData = allData[schoolCode] || {};
+            const schoolLabel = SCHOOL_LABELS[schoolCode] || 'School Lunch';
+            const isTomorrow = mode === 'tomorrow';
+            const meal = isTomorrow ? schoolData.tomorrow : schoolData.today;
+            const emptyText = isTomorrow ? 'No menu data available' : 'None';
+
+            const renderEntrees = (listEl) => {
+                if (!listEl) return;
+                const entrees = (meal && meal.entrees) || [];
+                if (entrees.length === 0) {
+                    listEl.innerHTML = `<li style="color: #444444; font-style: italic;">${emptyText}</li>`;
+                    return;
+                }
+                listEl.innerHTML = entrees.map(item => {
+                    const safeArg = String(item).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    return `<li style="color: #000000; margin-bottom: 6px;"><span class="entree-item-clickable" onclick="event.stopPropagation(); openEntreePhotoModal('${safeArg}')">${escapeHtml(item)} <span style="font-size: 0.85rem; color: #0b57d0; margin-left: 4px;">📷</span></span></li>`;
+                }).join('');
+            };
+            const renderSides = (listEl) => {
+                if (!listEl) return;
+                const sides = (meal && meal.sides) || [];
+                listEl.innerHTML = sides.length
+                    ? sides.map(item => `<li style="color: #000000; margin-bottom: 4px;">${escapeHtml(item)}</li>`).join('')
+                    : `<li style="color: #444444; font-style: italic;">${emptyText}</li>`;
+            };
+
+            if (isTomorrow) {
+                document.getElementById('tomorrow-lunch-modal-title').textContent = `${schoolLabel} — ${schoolData.tomorrow_title || "Tomorrow's Menu"}`;
+                document.getElementById('tomorrow-lunch-modal-date').textContent = schoolData.tomorrow_date_str || '';
+                renderEntrees(document.getElementById('tomorrow-lunch-modal-entrees'));
+                renderSides(document.getElementById('tomorrow-lunch-modal-sides'));
+                document.getElementById('tomorrow-lunch-modal-overlay').style.display = 'flex';
+            } else {
+                document.getElementById('lunch-modal-title').textContent = `${schoolLabel} — Today's Menu`;
+                renderEntrees(document.getElementById('lunch-modal-entrees'));
+                renderSides(document.getElementById('lunch-modal-sides'));
+                document.getElementById('lunch-modal-overlay').style.display = 'flex';
+            }
+        }
+
+        const WIDGET_LABELS = {
+            clock: "Live Clock",
+            lunch: "Intermediate Lunch",
+            lunch_ps: "Primary Lunch",
+            lunch_ms: "Middle Lunch",
+            lunch_hs: "High School Lunch",
+            todo: "Morning Checklist",
+            activity: "School Activity",
+            clothing: "What Do I Wear?",
+            temp: "Right Now (Temp)",
+            today: "Today's Events",
+            schedule: "Schedule",
+            radar: "Weather Radar",
+            forecast: "5-Day Forecast"
+        };
+
+        const widgetTemplates = {};
+        document.querySelectorAll('#dashboard-grid > .grid-stack-item').forEach(el => {
+            widgetTemplates[el.getAttribute('gs-id')] = el;
+        });
+
+        const grid = GridStack.init({
+            column: 12,
+            margin: 8,
+            float: true,
+            animate: true,
+            cellHeight: Math.max(40, Math.floor((window.innerHeight - 48) / 12)),
+            draggable: { cancel: '.widget-remove-btn' },
+            resizable: { handles: 'se, sw, ne, nw' }
+        }, '#dashboard-grid');
+
+        document.querySelectorAll('.widget-remove-btn').forEach(btn => {
+            ['mousedown', 'pointerdown', 'touchstart'].forEach(ev => {
+                btn.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+            });
+        });
+
+        grid.disable();
+
+        let savedNormalLayout = null;
+        let savedRadarLayout = null;
+        let editingMode = 'normal';
+        let savedPresetsCache = {};
+
+        function fitTempLayout() {
+            const el = document.getElementById('widget-temp');
+            if (!el || !el.clientWidth || !el.clientHeight) return;
+            el.classList.toggle('temp-horizontal', el.clientWidth > el.clientHeight * 1.15);
+        }
+
+        const tempObserver = new ResizeObserver(() => fitTempLayout());
+        const tempEl = document.getElementById('widget-temp');
+        if (tempEl) tempObserver.observe(tempEl);
+        fitTempLayout();
+
+        function fitForecastDays() {
+            const fc = document.getElementById('widget-forecast');
+            if (!fc) return;
+            const w = fc.clientWidth;
+            if (!w) return;
+            const fitCount = Math.max(1, Math.min(5, Math.floor((w - 24) / 245)));
+            const cols = fc.querySelectorAll('.day-column');
+            cols.forEach((col, idx) => {
+                col.style.display = idx < fitCount ? 'flex' : 'none';
+            });
+        }
+
+        const forecastObserver = new ResizeObserver(() => fitForecastDays());
+        const fcEl = document.getElementById('widget-forecast');
+        if (fcEl) forecastObserver.observe(fcEl);
+
+        grid.on('change resize resizestop dragstop', () => {
+            fitForecastDays();
+            if (typeof renderOffscreenTabs === 'function') renderOffscreenTabs();
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+                fitTempLayout();
+                if (typeof renderOffscreenTabs === 'function') renderOffscreenTabs();
+            }, 100);
+        });
+
+        window.addEventListener('resize', () => {
+            grid.cellHeight(Math.max(40, Math.floor((window.innerHeight - 48) / 12)));
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+                fitTempLayout();
+            }, 150);
+        });
+
+        function openForecastModal() {
+            if (document.body.classList.contains('layout-editing')) return;
+            const modalGrid = document.getElementById('forecast-modal-grid');
+            const srcGrid = document.querySelector('#widget-forecast .forecast-grid');
+            if (!modalGrid || !srcGrid) return;
+            modalGrid.innerHTML = srcGrid.innerHTML;
+            modalGrid.querySelectorAll('.day-column').forEach(c => { c.style.display = 'flex'; });
+            document.getElementById('forecast-modal-overlay').style.display = 'flex';
+        }
+
+        function renderPresetsDropdown(presets) {
+            savedPresetsCache = presets || {};
+            const sel = document.getElementById('lt-preset-select');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">Saved Layouts...</option>';
+            Object.keys(savedPresetsCache).sort().forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                sel.appendChild(opt);
+            });
+        }
+
+        function applyLayoutData(layoutArr) {
+            if (!Array.isArray(layoutArr) || layoutArr.length === 0) return;
+            const wantedIds = new Set(layoutArr.map(i => i.id));
+            grid.batchUpdate();
+            Object.keys(widgetTemplates).forEach(id => {
+                const el = widgetTemplates[id];
+                const inGrid = el.parentElement === grid.el;
+                if (wantedIds.has(id)) {
+                    const spec = layoutArr.find(i => i.id === id);
+                    if (!inGrid) {
+                        grid.el.appendChild(el);
+                        grid.makeWidget(el);
+                    }
+                    grid.update(el, { x: spec.x, y: spec.y, w: spec.w, h: spec.h });
+                } else if (inGrid) {
+                    grid.removeWidget(el, false);
+                    if (el.parentElement) el.parentElement.removeChild(el);
+                }
+            });
+            grid.batchUpdate(false);
+            renderAddTray();
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                fitForecastDays();
+                fitTempLayout();
+            }, 150);
+        }
+
+        function applyActiveModeLayout() {
+            const layout = currentRadarShouldShow ? savedRadarLayout : savedNormalLayout;
+            if (layout) applyLayoutData(layout);
+        }
+
+        function updateModeButtons() {
+            document.getElementById('lt-mode-normal').classList.toggle('primary', editingMode === 'normal');
+            document.getElementById('lt-mode-radar').classList.toggle('primary', editingMode === 'radar_active');
+        }
+
+        function switchEditMode(mode) {
+            // Stash current edits in memory before switching preview
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
+
+            editingMode = mode === 'radar_active' ? 'radar_active' : 'normal';
+            updateModeButtons();
+            const radarPanel = document.getElementById('radar-panel');
+            if (editingMode === 'radar_active') {
+                if (radarPanel) radarPanel.style.display = 'block';
+                if (!mapInitialized && typeof initRadar === 'function') initRadar();
+                applyLayoutData(savedRadarLayout);
+            } else {
+                if (radarPanel && !currentRadarShouldShow) radarPanel.style.display = 'none';
+                applyLayoutData(savedNormalLayout);
+            }
+        }
+
+        async function loadLayout() {
+            try {
+                const res = await fetch('/api/layout', { cache: 'no-store' });
+                const data = await res.json();
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active || data.normal;
+                    renderPresetsDropdown(data.presets);
+                    applyActiveModeLayout();
+                }
+            } catch (e) { console.error("Failed to load layout", e); }
+        }
+
+        function renderOffscreenTabs() {
+            const bar = document.getElementById('offscreen-tabs');
+            if (!bar) return;
+            const offscreen = [];
+            grid.getGridItems().forEach(el => {
+                const y = parseInt(el.getAttribute('gs-y') || '0', 10);
+                const h = parseInt(el.getAttribute('gs-h') || '0', 10);
+                if (y + h > 12) {
+                    offscreen.push(el);
+                }
+            });
+            bar.innerHTML = '';
+            bar.classList.toggle('has-items', offscreen.length > 0);
+            if (offscreen.length === 0) return;
+
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = 'Off-Screen:';
+            labelSpan.style.color = '#fbbf24';
+            bar.appendChild(labelSpan);
+
+            offscreen.forEach(el => {
+                const id = el.getAttribute('gs-id') || '';
+                const name = WIDGET_LABELS[id] || id;
+                const pill = document.createElement('div');
+                pill.className = 'offscreen-tab-pill';
+                pill.title = `Scroll to ${name}`;
+
+                const goBtn = document.createElement('span');
+                goBtn.textContent = `⬇ ${name}`;
+                goBtn.onclick = () => {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.classList.remove('widget-locate-pulse');
+                    void el.offsetWidth;
+                    el.classList.add('widget-locate-pulse');
+                    setTimeout(() => el.classList.remove('widget-locate-pulse'), 1900);
+                };
+
+                const pullBtn = document.createElement('button');
+                pullBtn.type = 'button';
+                pullBtn.className = 'offscreen-tab-pull';
+                pullBtn.textContent = '↑';
+                pullBtn.title = `Move ${name} back on-screen`;
+                pullBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    grid.update(el, { y: 0 });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    renderOffscreenTabs();
+                };
+
+                pill.appendChild(goBtn);
+                pill.appendChild(pullBtn);
+                bar.appendChild(pill);
+            });
+        }
+
+        function renderAddTray() {
+            const tray = document.getElementById('lt-add-tray');
+            if (!tray) return;
+            const activeIds = new Set(grid.getGridItems().map(el => el.getAttribute('gs-id')));
+            const missing = Object.keys(WIDGET_LABELS).filter(id => !activeIds.has(id));
+            tray.innerHTML = '';
+            missing.forEach(id => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'lt-btn add';
+                btn.textContent = `+ ${WIDGET_LABELS[id]}`;
+                btn.onclick = () => addWidget(id);
+                tray.appendChild(btn);
+            });
+            renderOffscreenTabs();
+        }
+
+        function removeWidget(id) {
+            const el = widgetTemplates[id];
+            if (!el) return;
+            grid.removeWidget(el, false);
+            if (el.parentElement) el.parentElement.removeChild(el);
+            renderAddTray();
+        }
+
+        function addWidget(id) {
+            const el = widgetTemplates[id];
+            if (!el) return;
+            grid.el.appendChild(el);
+            grid.makeWidget(el);
+            grid.update(el, { w: 3, h: 3 });
+            renderAddTray();
+            if (id === 'radar') {
+                const rp = document.getElementById('radar-panel');
+                if (rp) rp.style.display = 'block';
+                if (!mapInitialized && typeof initRadar === 'function') initRadar();
+                setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            }
+            if (id === 'forecast') setTimeout(fitForecastDays, 150);
+        }
+
+        let toolbarHideTimer;
+        function showEditToolbarTemporarily(ms = 2000) {
+            document.body.classList.add('toolbar-visible');
+            clearTimeout(toolbarHideTimer);
+            toolbarHideTimer = setTimeout(() => {
+                const tb = document.getElementById('layout-toolbar');
+                if (tb && !tb.matches(':hover')) {
+                    document.body.classList.remove('toolbar-visible');
+                }
+            }, ms);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            if (!document.body.classList.contains('layout-editing')) return;
+            const tb = document.getElementById('layout-toolbar');
+            const isVisible = document.body.classList.contains('toolbar-visible');
+            if (e.clientY <= 4 || (isVisible && tb && tb.contains(e.target))) {
+                document.body.classList.add('toolbar-visible');
+                clearTimeout(toolbarHideTimer);
+            } else if (document.body.classList.contains('toolbar-visible')) {
+                clearTimeout(toolbarHideTimer);
+                toolbarHideTimer = setTimeout(() => {
+                    document.body.classList.remove('toolbar-visible');
+                }, 500);
+            }
+        }, { passive: true });
+
+        function enterLayoutEdit() {
+            editingMode = currentRadarShouldShow ? 'radar_active' : 'normal';
+            updateModeButtons();
+            document.body.classList.add('layout-editing');
+            grid.enable();
+            renderAddTray();
+            showEditToolbarTemporarily(2000);
+        }
+
+        function cancelLayoutEdit() {
+            clearTimeout(toolbarHideTimer);
+            document.body.classList.remove('layout-editing', 'toolbar-visible');
+            grid.disable();
+            loadLayout();
+            const rp = document.getElementById('radar-panel');
+            if (rp) rp.style.display = currentRadarShouldShow ? 'block' : 'none';
+        }
+
+        function currentGridItems() {
+            return grid.getGridItems().map(el => {
+                const n = el.gridstackNode;
+                return { id: el.getAttribute('gs-id'), x: n.x, y: n.y, w: n.w, h: n.h };
+            });
+        }
+
+        async function saveLayoutEdit() {
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
+            try {
+                const res = await fetch('/api/layout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ normal: savedNormalLayout, radar_active: savedRadarLayout })
+                });
+                const data = await res.json();
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    renderPresetsDropdown(data.presets);
+                }
+            } catch (e) { console.error("Failed to save layout", e); }
+            clearTimeout(toolbarHideTimer);
+            document.body.classList.remove('layout-editing', 'toolbar-visible');
+            grid.disable();
+            const rp = document.getElementById('radar-panel');
+            if (rp) rp.style.display = currentRadarShouldShow ? 'block' : 'none';
+            applyActiveModeLayout();
+            window.scrollTo(0, 0);
+        }
+
+        async function saveAsPreset() {
+            if (editingMode === 'radar_active') savedRadarLayout = currentGridItems();
+            else savedNormalLayout = currentGridItems();
+
+            let n = 1;
+            while (savedPresetsCache[`Layout ${n}`]) n++;
+            const defaultName = `Layout ${n}`;
+            const name = (window.prompt("Name this saved layout:", defaultName) || "").trim();
+            if (!name) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        action: 'save',
+                        normal: savedNormalLayout,
+                        radar_active: savedRadarLayout
+                    })
+                });
+                const data = await res.json();
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    renderPresetsDropdown(data.presets);
+                    document.getElementById('lt-preset-select').value = name;
+                }
+            } catch (e) { console.error("Failed to save preset", e); }
+        }
+
+        async function deleteSelectedPreset() {
+            const name = document.getElementById('lt-preset-select').value;
+            if (!name || !confirm(`Delete saved layout "${name}"?`)) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                const data = await res.json();
+                if (data.presets) renderPresetsDropdown(data.presets);
+            } catch (e) { console.error("Failed to delete preset", e); }
+        }
+
+        async function loadSelectedPreset() {
+            const name = document.getElementById('lt-preset-select').value;
+            if (!name) return;
+            try {
+                const res = await fetch('/api/layout/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, action: 'load' })
+                });
+                const data = await res.json();
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    applyLayoutData(editingMode === 'radar_active' ? savedRadarLayout : savedNormalLayout);
+                }
+            } catch (e) { console.error("Failed to load preset", e); }
+        }
+
+        async function resetDefaultLayout() {
+            try {
+                const res = await fetch('/api/layout', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: editingMode })
+                });
+                const data = await res.json();
+                if (data.normal) {
+                    savedNormalLayout = data.normal;
+                    savedRadarLayout = data.radar_active;
+                    applyLayoutData(editingMode === 'radar_active' ? savedRadarLayout : savedNormalLayout);
+                }
+            } catch (e) { console.error("Failed to reset layout", e); }
+        }
+
+        loadLayout();
+    </script>
+
+    <div id="screensaver-overlay" style="display: none; position: fixed; inset: 0; background: #000000; z-index: 25000; cursor: pointer; align-items: center; justify-content: center; overflow: hidden;">
+        <img id="screensaver-img" src="" alt="Family Photo" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.8s ease-in-out; pointer-events: none; user-select: none;">
+        <div id="screensaver-date" style="position: fixed; bottom: 24px; left: 28px; color: rgba(255,255,255,0.82); font-size: 1.15rem; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,0.88); pointer-events: none; letter-spacing: 0.3px;"></div>
+        <div id="screensaver-clock" style="position: fixed; bottom: 20px; right: 28px; color: rgba(255,255,255,0.85); font-size: 2rem; font-weight: 800; text-shadow: 0 2px 10px rgba(0,0,0,0.85); pointer-events: none; letter-spacing: 0.5px;"></div>
+    </div>
+
+    <script>
+        let screensaverPhotos = [];
+        let screensaverPhotoDates = {};
+        let screensaverIdx = 0;
+        let screensaverIdleTimer = null;
+        let screensaverSlideTimer = null;
+        let screensaverActive = false;
+
+        function updateScreensaverStatusText(data) {
+            const statusEl = document.getElementById('screensaver-status');
+            if (!statusEl || !data) return;
+            if (data.needs_reauth) {
+                statusEl.style.color = '#d93025';
+                statusEl.textContent = 'Re-run get_token.py to grant Google Drive read access.';
+            } else if (data.folder_found === false) {
+                statusEl.style.color = '#e37400';
+                statusEl.textContent = `Drive root folder "${data.folder || 'Family'}" not found.`;
+            } else if (data.error) {
+                statusEl.style.color = '#d93025';
+                statusEl.textContent = data.error;
+            } else {
+                const count = (data.photos || []).length;
+                statusEl.style.color = count > 0 ? '#188038' : '#5f6368';
+                statusEl.textContent = `${count} photo${count === 1 ? '' : 's'} synced from "${data.folder || 'Family'}"`;
+            }
+        }
+
+        async function loadScreensaverPhotos() {
+            try {
+                const res = await fetch('/api/screensaver/photos?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                screensaverPhotos = Array.isArray(data.photos) ? data.photos : [];
+                screensaverPhotoDates = (data.photo_dates && typeof data.photo_dates === 'object') ? data.photo_dates : {};
+                updateScreensaverStatusText(data);
+                resetScreensaverIdleTimer();
+            } catch (e) { console.error('Failed to load screensaver photos', e); }
+        }
+
+        async function syncScreensaverNow() {
+            const statusEl = document.getElementById('screensaver-status');
+            if (statusEl) {
+                statusEl.style.color = '#1a73e8';
+                statusEl.textContent = 'Syncing from Google Drive...';
+            }
+            try {
+                const res = await fetch('/api/screensaver/sync', { method: 'POST' });
+                const data = await res.json();
+                screensaverPhotos = Array.isArray(data.photos) ? data.photos : [];
+                screensaverPhotoDates = (data.photo_dates && typeof data.photo_dates === 'object') ? data.photo_dates : {};
+                updateScreensaverStatusText({ ...data, folder: bgConfig.screensaver_folder || 'Family' });
+                resetScreensaverIdleTimer();
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#d93025';
+                    statusEl.textContent = 'Drive sync failed.';
+                }
+            }
+        }
+
+        function _isScreensaverBlocked() {
+            if (document.body.classList.contains('layout-editing')) return true;
+            const radarPanel = document.getElementById('radar-panel');
+            if (radarPanel && radarPanel.classList.contains('fullscreen-radar')) return true;
+            const modals = document.querySelectorAll('.modal-overlay');
+            for (const m of modals) {
+                if (m.style.display === 'flex' || m.style.display === 'block') return true;
+            }
+            return false;
+        }
+
+        function _formatScreensaverDate(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return '';
+            return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        }
+
+        function _showNextScreensaverSlide() {
+            const img = document.getElementById('screensaver-img');
+            const clk = document.getElementById('screensaver-clock');
+            const dateEl = document.getElementById('screensaver-date');
+            if (clk) {
+                const now = new Date();
+                let h = now.getHours();
+                const m = String(now.getMinutes()).padStart(2, '0');
+                const ampm = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                clk.textContent = `${h}:${m} ${ampm}`;
+            }
+            if (!img || screensaverPhotos.length === 0) return;
+            const src = screensaverPhotos[screensaverIdx % screensaverPhotos.length];
+            screensaverIdx = (screensaverIdx + 1) % screensaverPhotos.length;
+            const dateLabel = _formatScreensaverDate(screensaverPhotoDates[src]);
+            if (img.getAttribute('src') === src && screensaverPhotos.length === 1) {
+                if (dateEl) dateEl.textContent = dateLabel;
+                img.style.opacity = '1';
+                return;
+            }
+            img.style.opacity = '0';
+            setTimeout(() => {
+                img.onload = () => {
+                    if (dateEl) dateEl.textContent = dateLabel;
+                    img.style.opacity = '1';
+                };
+                img.src = src;
+            }, 300);
+        }
+
+        async function previewScreensaver() {
+            if (screensaverPhotos.length === 0) {
+                await syncScreensaverNow();
+            }
+            if (screensaverPhotos.length > 0) {
+                closeConfig();
+                startScreensaver();
+            }
+        }
+
+        function startScreensaver() {
+            if (screensaverPhotos.length === 0) {
+                const statusEl = document.getElementById('screensaver-status');
+                if (statusEl) {
+                    statusEl.style.color = '#e37400';
+                    statusEl.textContent = 'Add photos to your Drive "Family" folder and sync first.';
+                }
+                return;
+            }
+            const overlay = document.getElementById('screensaver-overlay');
+            if (!overlay) return;
+            clearTimeout(screensaverIdleTimer);
+            clearInterval(screensaverSlideTimer);
+            screensaverActive = true;
+            screensaverIdx = Math.floor(Math.random() * screensaverPhotos.length);
+            overlay.style.display = 'flex';
+            _showNextScreensaverSlide();
+            const slideMs = Math.max(3, parseInt(bgConfig.screensaver_slide_seconds, 10) || 15) * 1000;
+            screensaverSlideTimer = setInterval(_showNextScreensaverSlide, slideMs);
+        }
+
+        function stopScreensaver(e) {
+            if (screensaverActive && e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            screensaverActive = false;
+            clearInterval(screensaverSlideTimer);
+            const overlay = document.getElementById('screensaver-overlay');
+            if (overlay) overlay.style.display = 'none';
+            resetScreensaverIdleTimer();
+        }
+
+        function resetScreensaverIdleTimer() {
+            clearTimeout(screensaverIdleTimer);
+            if (screensaverActive || bgConfig.screensaver_enabled === false || screensaverPhotos.length === 0) return;
+            const idleMins = parseInt(bgConfig.screensaver_idle_minutes, 10);
+            if (isNaN(idleMins) || idleMins <= 0) return;
+            screensaverIdleTimer = setTimeout(() => {
+                if (!_isScreensaverBlocked()) {
+                    startScreensaver();
+                } else {
+                    resetScreensaverIdleTimer();
+                }
+            }, idleMins * 60000);
+        }
+
+        ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
+            window.addEventListener(evt, (e) => {
+                if (screensaverActive) {
+                    stopScreensaver(e);
+                } else {
+                    resetScreensaverIdleTimer();
+                }
+            }, true);
+        });
+
+        loadScreensaverPhotos();
+        setInterval(loadScreensaverPhotos, 15 * 60 * 1000);
+    </script>
+
+    <div id="todo-modal-overlay" class="modal-overlay" onclick="this.style.display='none'">
+        <div class="lunch-modal" onclick="event.stopPropagation()" style="max-width: 960px; width: 92%; max-height: 88vh; overflow-y: auto; padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e0e0e0; padding-bottom: 12px; margin-bottom: 18px; gap: 12px;">
+                <h2 style="margin: 0; color: #000000; font-size: 1.6rem; font-weight: 800;">✅ Morning To-Do Lists</h2>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button type="button" onclick="resetAllTodos()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer;">↺ Reset All</button>
+                    <button type="button" onclick="document.getElementById('todo-modal-overlay').style.display='none'" style="background: none; border: none; font-size: 2.2rem; line-height: 1; color: #000000; cursor: pointer; padding: 0; font-weight: bold;">&times;</button>
+                </div>
+            </div>
+            <div id="todo-modal-kids" class="todo-kids-grid"></div>
+            <div id="todo-reward-view">
+                <img id="todo-reward-img" src="" alt="Good Job!">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let todoConfigKids = [];
+
+        async function openTodoModal() {
+            if (document.body.classList.contains('layout-editing')) return;
+            const overlay = document.getElementById('todo-modal-overlay');
+            const container = document.getElementById('todo-modal-kids');
+            if (!overlay || !container) return;
+            container.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">Loading checklist...</div>';
+            overlay.style.display = 'flex';
+            try {
+                const res = await fetch('/api/todo?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                renderTodoModal(data);
+            } catch (e) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#ea4335;">Failed to load to-do lists.</div>';
+            }
+        }
+
+        function _isAllTodosComplete(data) {
+            const kids = (data && data.kids) || [];
+            const checkedMap = (data && data.checked) || {};
+            const withItems = kids.filter(k => (k.items || []).length > 0);
+            if (withItems.length === 0) return false;
+            return withItems.every(k => {
+                const done = new Set(checkedMap[k.name] || []);
+                return k.items.every((_, idx) => done.has(idx));
+            });
+        }
+
+        function renderTodoModal(data) {
+            const container = document.getElementById('todo-modal-kids');
+            const rewardView = document.getElementById('todo-reward-view');
+            const rewardImg = document.getElementById('todo-reward-img');
+            if (!container) return;
+
+            const rewardUrl = (data && data.reward_image) || '';
+            if (rewardUrl && rewardView && rewardImg && _isAllTodosComplete(data)) {
+                rewardImg.src = rewardUrl;
+                const alreadyShowing = rewardView.style.display === 'flex';
+                if (!alreadyShowing) {
+                    container.style.opacity = '0';
+                    setTimeout(() => {
+                        container.style.display = 'none';
+                        rewardView.style.display = 'flex';
+                        rewardView.classList.remove('visible');
+                        void rewardView.offsetWidth;
+                        requestAnimationFrame(() => rewardView.classList.add('visible'));
+                    }, container.children.length > 0 ? 450 : 0);
+                }
+                return;
+            }
+
+            if (rewardView) {
+                rewardView.classList.remove('visible');
+                rewardView.style.display = 'none';
+            }
+            container.style.display = 'grid';
+            container.style.opacity = '1';
+
+            const kids = (data && data.kids) || [];
+            const checkedMap = (data && data.checked) || {};
+            container.innerHTML = '';
+
+            if (kids.length === 0) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">No to-do lists configured yet. Add kids and items under <strong>Config &rarr; To-Do Lists</strong>.</div>';
+                return;
+            }
+
+            kids.forEach(kid => {
+                const card = document.createElement('div');
+                card.className = 'todo-kid-card';
+
+                const items = kid.items || [];
+                const checkedIndices = new Set(checkedMap[kid.name] || []);
+
+                const header = document.createElement('div');
+                header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;';
+                const title = document.createElement('strong');
+                title.style.cssText = 'font-size:1.25rem;color:#0f172a;';
+                title.textContent = kid.name;
+                const badge = document.createElement('span');
+                badge.style.cssText = 'font-size:0.85rem;font-weight:700;color:#188038;background:#dcfce7;padding:3px 10px;border-radius:12px;';
+                badge.textContent = `${checkedIndices.size} / ${items.length}`;
+                header.appendChild(title);
+                header.appendChild(badge);
+                card.appendChild(header);
+
+                if (items.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.style.cssText = 'font-size:0.95rem;color:#64748b;font-style:italic;padding:8px 0;';
+                    empty.textContent = 'No items listed';
+                    card.appendChild(empty);
+                } else {
+                    items.forEach((text, idx) => {
+                        const isChecked = checkedIndices.has(idx);
+                        const row = document.createElement('div');
+                        row.className = 'todo-item-row' + (isChecked ? ' checked' : '');
+                        row.onclick = () => toggleTodoItem(kid.name, idx, !isChecked, row, badge, items.length);
+
+                        const box = document.createElement('div');
+                        box.className = 'todo-checkbox';
+                        box.textContent = isChecked ? '✓' : '';
+
+                        const label = document.createElement('span');
+                        label.className = 'todo-item-text';
+                        label.textContent = `${idx + 1}. ${text}`;
+
+                        row.appendChild(box);
+                        row.appendChild(label);
+                        card.appendChild(row);
+                    });
+                }
+                container.appendChild(card);
+            });
+        }
+
+        async function toggleTodoItem(kidName, idx, checked, rowEl, badgeEl, totalCount) {
+            rowEl.classList.toggle('checked', checked);
+            const box = rowEl.querySelector('.todo-checkbox');
+            if (box) box.textContent = checked ? '✓' : '';
+            const card = rowEl.closest('.todo-kid-card');
+            if (card && badgeEl) {
+                const doneCount = card.querySelectorAll('.todo-item-row.checked').length;
+                badgeEl.textContent = `${doneCount} / ${totalCount}`;
+            }
+            try {
+                const res = await fetch('/api/todo/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kid: kidName, index: idx, checked })
+                });
+                const data = await res.json();
+                if (data.status === 'success') renderTodoModal(data);
+            } catch (e) { console.error('Failed to toggle todo item', e); }
+        }
+
+        async function resetAllTodos() {
+            try {
+                const res = await fetch('/api/todo/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reset_all: true })
+                });
+                const data = await res.json();
+                if (data.status === 'success') renderTodoModal(data);
+            } catch (e) { console.error('Failed to reset todos', e); }
+        }
+
+        function syncTodoConfigFromDOM() {
+            const container = document.getElementById('kids-todo-container');
+            if (!container) return;
+            const cards = container.querySelectorAll('.todo-config-kid-card');
+            if (cards.length === 0 && todoConfigKids.length > 0 && !container.dataset.rendered) return;
+            const next = [];
+            cards.forEach(card => {
+                const nameInput = card.querySelector('.todo-cfg-name');
+                const itemInputs = card.querySelectorAll('.todo-cfg-item');
+                next.push({
+                    name: nameInput ? nameInput.value : '',
+                    items: Array.from(itemInputs).map(inp => inp.value)
+                });
+            });
+            todoConfigKids = next;
+        }
+
+        function _attachTodoDragReorder(handleEl, itemEl, listEl, onReorder) {
+            if (!handleEl || !itemEl || !listEl) return;
+            handleEl.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+
+                const rect = itemEl.getBoundingClientRect();
+                const offsetX = e.clientX - rect.left;
+                const offsetY = e.clientY - rect.top;
+                const scrollPane = listEl.closest('.config-scrollable');
+
+                const placeholder = document.createElement('div');
+                placeholder.className = 'todo-drag-placeholder';
+                placeholder.style.height = rect.height + 'px';
+                placeholder.style.width = rect.width + 'px';
+
+                listEl.insertBefore(placeholder, itemEl);
+                document.body.appendChild(itemEl);
+
+                itemEl.classList.add('todo-drag-floating');
+                itemEl.style.left = rect.left + 'px';
+                itemEl.style.top = rect.top + 'px';
+                itemEl.style.width = rect.width + 'px';
+                itemEl.style.height = rect.height + 'px';
+
+                try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+
+                const onMove = (ev) => {
+                    itemEl.style.left = (ev.clientX - offsetX) + 'px';
+                    itemEl.style.top = (ev.clientY - offsetY) + 'px';
+
+                    if (scrollPane) {
+                        const paneRect = scrollPane.getBoundingClientRect();
+                        if (ev.clientY < paneRect.top + 36) scrollPane.scrollTop -= 10;
+                        else if (ev.clientY > paneRect.bottom - 36) scrollPane.scrollTop += 10;
+                    }
+
+                    const siblings = Array.from(listEl.children).filter(el => el !== placeholder);
+                    let inserted = false;
+                    for (const sib of siblings) {
+                        const sRect = sib.getBoundingClientRect();
+                        if (ev.clientY < sRect.top + sRect.height / 2) {
+                            listEl.insertBefore(placeholder, sib);
+                            inserted = true;
+                            break;
+                        }
+                    }
+                    if (!inserted) listEl.appendChild(placeholder);
+                };
+
+                const finish = () => {
+                    handleEl.removeEventListener('pointermove', onMove);
+                    handleEl.removeEventListener('pointerup', finish);
+                    handleEl.removeEventListener('pointercancel', finish);
+
+                    itemEl.classList.remove('todo-drag-floating');
+                    itemEl.style.left = '';
+                    itemEl.style.top = '';
+                    itemEl.style.width = '';
+                    itemEl.style.height = '';
+
+                    listEl.insertBefore(itemEl, placeholder);
+                    placeholder.remove();
+                    if (typeof onReorder === 'function') onReorder();
+                };
+
+                handleEl.addEventListener('pointermove', onMove);
+                handleEl.addEventListener('pointerup', finish);
+                handleEl.addEventListener('pointercancel', finish);
+            });
+        }
+
+        function renderTodoConfig() {
+            const container = document.getElementById('kids-todo-container');
+            if (!container) return;
+            container.dataset.rendered = '1';
+            container.innerHTML = '';
+
+            if (todoConfigKids.length === 0) {
+                container.innerHTML = '<div style="text-align:center;padding:24px;color:#70757a;background:rgba(0,0,0,0.02);border-radius:8px;border:1px dashed #ccc;">No children added yet. Click <strong>＋ Add Child</strong> above to create a morning checklist.</div>';
+                return;
+            }
+
+            todoConfigKids.forEach((kid, kidIdx) => {
+                const card = document.createElement('div');
+                card.className = 'todo-config-kid-card';
+                card.style.cssText = 'background:rgba(0,0,0,0.03);border:1px solid rgba(0,0,0,0.08);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;';
+
+                const topRow = document.createElement('div');
+                topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+                topRow.innerHTML = `
+                    <span class="todo-drag-handle todo-kid-handle" title="Drag to reorder child">⠿</span>
+                    <input type="text" class="todo-cfg-name" value="${escapeHtml(kid.name)}" placeholder="Child's Name" style="flex:1;padding:7px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.95rem;font-weight:700;color:#202124;">
+                    <button type="button" onclick="addTodoItem(${kidIdx})" style="padding:6px 12px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">＋ Item</button>
+                    <button type="button" onclick="removeTodoKid(${kidIdx})" style="padding:6px 10px;background:#fce8e6;color:#d93025;border:1px solid #f5c2c7;border-radius:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">🗑️</button>
+                `;
+                card.appendChild(topRow);
+
+                const itemsWrap = document.createElement('div');
+                itemsWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+                (kid.items || []).forEach((itemText, itemIdx) => {
+                    const iRow = document.createElement('div');
+                    iRow.style.cssText = 'display:flex;align-items:center;gap:8px;';
+                    iRow.innerHTML = `
+                        <span class="todo-drag-handle todo-item-handle" title="Drag to reorder item">⠿</span>
+                        <span class="todo-cfg-num" style="min-width:22px;text-align:right;font-size:0.85rem;font-weight:700;color:#64748b;user-select:none;">${itemIdx + 1}.</span>
+                        <input type="text" class="todo-cfg-item" value="${escapeHtml(itemText)}" placeholder="Morning task..." style="flex:1;padding:6px 10px;border:1px solid #ccc;border-radius:6px;font-size:0.9rem;color:#202124;">
+                        <button type="button" onclick="removeTodoItem(${kidIdx}, ${itemIdx})" style="background:none;border:none;color:#d93025;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 6px;">&times;</button>
+                    `;
+                    itemsWrap.appendChild(iRow);
+                    _attachTodoDragReorder(iRow.querySelector('.todo-item-handle'), iRow, itemsWrap, () => {
+                        syncTodoConfigFromDOM();
+                        renderTodoConfig();
+                    });
+                });
+                card.appendChild(itemsWrap);
+                container.appendChild(card);
+                _attachTodoDragReorder(topRow.querySelector('.todo-kid-handle'), card, container, () => {
+                    syncTodoConfigFromDOM();
+                    renderTodoConfig();
+                });
+            });
+        }
+
+        function _updateTodoRewardPreview(url) {
+            const img = document.getElementById('todo-reward-preview');
+            const rm = document.getElementById('todo-reward-remove-btn');
+            if (img) {
+                img.src = url || '';
+                img.style.display = url ? 'block' : 'none';
+            }
+            if (rm) rm.style.display = url ? 'inline-block' : 'none';
+        }
+
+        async function uploadTodoRewardPhoto(input) {
+            if (!input.files || input.files.length === 0) return;
+            const fd = new FormData();
+            fd.append('file', input.files[0]);
+            try {
+                const res = await fetch('/api/todo/reward-photo', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (data.status === 'success') _updateTodoRewardPreview(data.reward_image);
+            } catch (e) { console.error('Reward photo upload failed', e); }
+            input.value = '';
+        }
+
+        async function removeTodoRewardPhoto() {
+            try {
+                const res = await fetch('/api/todo/reward-photo', { method: 'DELETE' });
+                const data = await res.json();
+                if (data.status === 'success') _updateTodoRewardPreview('');
+            } catch (e) { console.error('Reward photo remove failed', e); }
+        }
+
+        async function loadTodoConfig() {
+            try {
+                const res = await fetch('/api/todo?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                todoConfigKids = Array.isArray(data.kids) ? data.kids : [];
+                _updateTodoRewardPreview(data.reward_image || '');
+                renderTodoConfig();
+            } catch (e) { console.error('Failed to load todo config', e); }
+        }
+
+        function addTodoKid() {
+            syncTodoConfigFromDOM();
+            todoConfigKids.push({ name: 'Child ' + (todoConfigKids.length + 1), items: ['Brush Teeth', 'Get Dressed'] });
+            renderTodoConfig();
+        }
+
+        function removeTodoKid(idx) {
+            syncTodoConfigFromDOM();
+            todoConfigKids.splice(idx, 1);
+            renderTodoConfig();
+        }
+
+        function addTodoItem(kidIdx) {
+            syncTodoConfigFromDOM();
+            if (!todoConfigKids[kidIdx]) return;
+            todoConfigKids[kidIdx].items.push('');
+            renderTodoConfig();
+        }
+
+        function removeTodoItem(kidIdx, itemIdx) {
+            syncTodoConfigFromDOM();
+            if (!todoConfigKids[kidIdx]) return;
+            todoConfigKids[kidIdx].items.splice(itemIdx, 1);
+            renderTodoConfig();
+        }
+
+        async function saveTodoConfig() {
+            syncTodoConfigFromDOM();
+            const statusEl = document.getElementById('todo-save-status');
+            if (statusEl) {
+                statusEl.style.color = '#1a73e8';
+                statusEl.textContent = 'Saving...';
+            }
+            const cleaned = todoConfigKids
+                .map(k => ({ name: (k.name || '').trim(), items: (k.items || []).map(i => i.trim()).filter(Boolean) }))
+                .filter(k => k.name);
+            try {
+                const res = await fetch('/api/todo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kids: cleaned })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    todoConfigKids = data.kids;
+                    renderTodoConfig();
+                    if (statusEl) {
+                        statusEl.style.color = '#34a853';
+                        statusEl.textContent = 'Saved successfully!';
+                    }
+                } else if (statusEl) {
+                    statusEl.style.color = '#ea4335';
+                    statusEl.textContent = 'Error saving.';
+                }
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#ea4335';
+                    statusEl.textContent = 'Network error saving.';
+                }
+            }
+            setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
         }
     </script>
 </body>

@@ -5,6 +5,10 @@ import re
 import requests
 import threading
 import time
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 from zoneinfo import ZoneInfo
 from flask import Flask, render_template, request, jsonify
 from werkzeug.utils import secure_filename
@@ -24,20 +28,43 @@ app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'backgrounds')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 SETTINGS_FILE = os.path.join(BASE_DIR, 'bg_settings.json')
 ACTIVITY_FILE = os.path.join(BASE_DIR, 'activity.json')
-MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
+TODO_FILE = os.path.join(BASE_DIR, 'todo.json')
+LEGACY_MENU_FILE = os.path.join(BASE_DIR, 'menu.json')
+SCHOOL_MENUS = {
+    'ps': {'label': 'Primary School', 'short': 'Primary', 'file': 'ps_menu.json', 'widget_id': 'lunch_ps'},
+    'is': {'label': 'Intermediate School', 'short': 'Intermediate', 'file': 'is_menu.json', 'widget_id': 'lunch'},
+    'ms': {'label': 'Middle School', 'short': 'Middle', 'file': 'ms_menu.json', 'widget_id': 'lunch_ms'},
+    'hs': {'label': 'High School', 'short': 'High School', 'file': 'hs_menu.json', 'widget_id': 'lunch_hs'},
+}
+MENU_FILE = os.path.join(BASE_DIR, SCHOOL_MENUS['is']['file'])
+LAYOUT_FILE = os.path.join(BASE_DIR, 'layout_config.json')
 ENTREE_IMG_FILE = os.path.join(BASE_DIR, 'entree_images.json')
+ENTREE_IMG_SAMPLE_FILE = os.path.join(BASE_DIR, 'entree_images.sample.json')
 ENTREE_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees')
+ENTREE_CUSTOM_IMG_FOLDER = os.path.join(BASE_DIR, 'static', 'entrees_custom')
 os.makedirs(ENTREE_IMG_FOLDER, exist_ok=True)
+os.makedirs(ENTREE_CUSTOM_IMG_FOLDER, exist_ok=True)
+SCREENSAVER_CACHE_DIR = os.path.join(BASE_DIR, 'static', 'screensaver_cache')
+os.makedirs(SCREENSAVER_CACHE_DIR, exist_ok=True)
+TODO_REWARD_DIR = os.path.join(BASE_DIR, 'static', 'todo_reward')
+os.makedirs(TODO_REWARD_DIR, exist_ok=True)
+SCREENSAVER_MANIFEST_FILE = os.path.join(BASE_DIR, 'screensaver_manifest.json')
 
 def slugify_entree(name):
     return re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')
 
 def load_entree_images():
     mapping = {}
+    if os.path.exists(ENTREE_IMG_SAMPLE_FILE):
+        try:
+            with open(ENTREE_IMG_SAMPLE_FILE, 'r') as f:
+                mapping.update(json.load(f))
+        except Exception as e:
+            print(f"Error loading sample entree images: {e}")
     if os.path.exists(ENTREE_IMG_FILE):
         try:
             with open(ENTREE_IMG_FILE, 'r') as f:
-                mapping = json.load(f)
+                mapping.update(json.load(f))
         except Exception as e:
             print(f"Error loading entree images: {e}")
     return mapping
@@ -54,6 +81,8 @@ def load_bg_settings():
                 # Ensure new keys exist for older configs
                 if "enable_radar" not in settings:
                     settings["enable_radar"] = True
+                if "test_radar" not in settings:
+                    settings["test_radar"] = False
                 if "enable_location_resolver" not in settings:
                     settings["enable_location_resolver"] = False
                 if "enable_clothing" not in settings:
@@ -70,18 +99,39 @@ def load_bg_settings():
                     settings["schedule_reset_interval"] = 15
                 if "panel_opacity" not in settings:
                     settings["panel_opacity"] = 35
+                if "screensaver_enabled" not in settings:
+                    settings["screensaver_enabled"] = True
+                if "screensaver_folder" not in settings:
+                    settings["screensaver_folder"] = "Family"
+                if "screensaver_idle_minutes" not in settings:
+                    settings["screensaver_idle_minutes"] = 5
+                if "screensaver_slide_seconds" not in settings:
+                    settings["screensaver_slide_seconds"] = 15
+                if "monitor_sleep_enabled" not in settings:
+                    settings["monitor_sleep_enabled"] = True
+                if "monitor_off_time" not in settings:
+                    settings["monitor_off_time"] = "22:00"
+                if "monitor_on_time" not in settings:
+                    settings["monitor_on_time"] = "06:00"
+                if "monitor_idle_minutes" not in settings:
+                    settings["monitor_idle_minutes"] = 5
+                if "auto_update_enabled" not in settings:
+                    settings["auto_update_enabled"] = True
                 return settings
         except Exception:
             pass
     default_coords = f"{HOME_LAT}, {HOME_LON}" if (HOME_LAT != '0.0' or HOME_LON != '0.0') else ""
-    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35}
+    return {"rotate": False, "interval": 300, "selected": ["background.jpg"], "enable_radar": True, "test_radar": False, "enable_location_resolver": True, "enable_clothing": True, "radar_coords": default_coords, "radar_loop": True, "radar_filter_mode": "clean", "radar_reset_interval": 10, "schedule_reset_interval": 15, "panel_opacity": 35, "screensaver_enabled": True, "screensaver_folder": "Family", "screensaver_idle_minutes": 5, "screensaver_slide_seconds": 15, "monitor_sleep_enabled": True, "monitor_off_time": "22:00", "monitor_on_time": "06:00", "monitor_idle_minutes": 5, "auto_update_enabled": True}
 
 def save_bg_settings(new_settings):
     settings = load_bg_settings()
+    old_coords = settings.get('radar_coords', '')
     if isinstance(new_settings, dict):
         settings.update(new_settings)
     with open(SETTINGS_FILE, 'w') as f:
         json.dump(settings, f)
+    if settings.get('radar_coords', '') != old_coords and 'CACHE' in globals():
+        threading.Thread(target=lambda: CACHE.__setitem__('weather', get_weather()), daemon=True).start()
 
 def is_radar_enabled():
     env_enable = os.getenv('ENABLE_RADAR', 'true').lower() in ('true', '1', 'yes')
@@ -111,10 +161,14 @@ def get_radar_coordinates():
     except Exception:
         return 0.0, 0.0
 
-SCOPES = [
+CALENDAR_SCOPES = [
     'https://www.googleapis.com/auth/calendar.readonly',
     'https://www.googleapis.com/auth/calendar.events'
 ]
+DRIVE_SCOPES = [
+    'https://www.googleapis.com/auth/drive.readonly'
+]
+SCOPES = CALENDAR_SCOPES + DRIVE_SCOPES
 CALENDAR_SETTINGS_FILE = os.path.join(BASE_DIR, 'calendar_settings.json')
 
 def load_calendar_settings():
@@ -165,7 +219,7 @@ def get_events():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file)
 
     # Auto-refresh the token if it expires
     if not creds or not creds.valid:
@@ -432,7 +486,7 @@ def get_active_alerts(headers):
 
 def get_radar_sweep_status():
     # Uses IEM Mesonet API to check sweep gaps for the local NWS radar
-    radar_id = os.getenv('RADAR_ID', 'SRX') # Default to KSRX (Fort Smith/Alma)
+    radar_id = os.getenv('RADAR_ID', 'SRX')
     end_dt = datetime.datetime.now(datetime.timezone.utc)
     start_dt = end_dt - datetime.timedelta(hours=2)
     
@@ -471,9 +525,38 @@ def get_radar_sweep_status():
         return None
 
 
+_NWS_GRID_CACHE = {}
+
+def get_nws_grid_for_coords(lat, lon, user_agent):
+    if not lat and not lon:
+        return os.getenv('NWS_GRID')
+    key = (round(float(lat), 4), round(float(lon), 4))
+    if key in _NWS_GRID_CACHE:
+        return _NWS_GRID_CACHE[key]
+    try:
+        resp = requests.get(
+            f"https://api.weather.gov/points/{key[0]},{key[1]}",
+            headers={"User-Agent": user_agent},
+            timeout=5
+        )
+        if resp.status_code == 200:
+            props = resp.json().get('properties', {})
+            grid_id = props.get('gridId')
+            grid_x = props.get('gridX')
+            grid_y = props.get('gridY')
+            if grid_id and grid_x is not None and grid_y is not None:
+                grid_str = f"{grid_id}/{grid_x},{grid_y}"
+                _NWS_GRID_CACHE[key] = grid_str
+                return grid_str
+    except Exception as e:
+        print(f"NWS Points Lookup Error: {e}")
+    return os.getenv('NWS_GRID')
+
+
 def get_weather():
-    grid = os.getenv('NWS_GRID')
     user_agent = os.getenv('NWS_USER_AGENT', 'FamilyCenterDashboard/1.0 (admin@localhost)')
+    lat, lon = get_radar_coordinates()
+    grid = get_nws_grid_for_coords(lat, lon, user_agent)
     
     if not grid:
         return None
@@ -497,9 +580,10 @@ def get_weather():
         current_humidity = None
         heat_index_map = {}
         humidity_map = {}
-        if HOME_LAT != '0.0' and HOME_LON != '0.0':
+        om_daily_rows = []
+        if lat != 0.0 or lon != 0.0:
             try:
-                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={HOME_LAT}&longitude={HOME_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean&timezone=auto&forecast_days=7&temperature_unit=fahrenheit"
+                om_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m&daily=uv_index_max,apparent_temperature_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=11&temperature_unit=fahrenheit"
                 om_resp = requests.get(om_url, timeout=10)
                 if om_resp.status_code == 200:
                     om_data = om_resp.json()
@@ -518,21 +602,39 @@ def get_weather():
                     if raw_humidity is not None:
                         current_humidity = round(raw_humidity)
 
-                    # Build daily Heat Index and Humidity maps (YYYY-MM-DD -> rounded value)
+                    # Build daily Heat Index, Humidity, and 10-day fallback rows (YYYY-MM-DD -> values)
                     om_daily = om_data.get('daily', {})
                     times = om_daily.get('time', [])
                     apparent_maxes = om_daily.get('apparent_temperature_max', [])
                     mean_humidities = om_daily.get('relative_humidity_2m_mean', [])
-                    for d_str, app_max in zip(times, apparent_maxes):
+                    t_maxes = om_daily.get('temperature_2m_max', [])
+                    t_mins = om_daily.get('temperature_2m_min', [])
+                    precip_probs = om_daily.get('precipitation_probability_max', [])
+                    w_codes = om_daily.get('weather_code', [])
+                    for idx, d_str in enumerate(times):
+                        app_max = apparent_maxes[idx] if idx < len(apparent_maxes) else None
+                        mean_hum = mean_humidities[idx] if idx < len(mean_humidities) else None
                         if app_max is not None:
                             heat_index_map[d_str] = round(app_max)
-                    for d_str, mean_hum in zip(times, mean_humidities):
                         if mean_hum is not None:
                             humidity_map[d_str] = round(mean_hum)
+                        om_daily_rows.append({
+                            'date': d_str,
+                            'high': round(t_maxes[idx]) if idx < len(t_maxes) and t_maxes[idx] is not None else None,
+                            'low': round(t_mins[idx]) if idx < len(t_mins) and t_mins[idx] is not None else None,
+                            'rain_chance': round((precip_probs[idx] or 0) / 5) * 5 if idx < len(precip_probs) else 0,
+                            'code': w_codes[idx] if idx < len(w_codes) else 0,
+                            'heat_index': heat_index_map.get(d_str),
+                            'humidity': humidity_map.get(d_str),
+                        })
             except Exception as e:
                 print(f"Open-Meteo API Error: {e}")
 
-        # Fallback for current humidity from NWS hourly if Open-Meteo didn't supply it
+        # Fallback for current temp/humidity from NWS hourly if Open-Meteo didn't supply them
+        if current_temp is None and hourly_periods:
+            first_h_temp = hourly_periods[0].get('temperature')
+            if first_h_temp is not None:
+                current_temp = round(first_h_temp)
         if current_humidity is None and hourly_periods:
             first_h_rh = hourly_periods[0].get('relativeHumidity', {})
             if first_h_rh and first_h_rh.get('value') is not None:
@@ -540,12 +642,14 @@ def get_weather():
 
         clothing = get_clothing_recommendation(morning_temp, afternoon_temp, will_rain, max_uv)
         
-        # 2. Process Daily for the 5-Day UI
+        # 2. Process Daily for up to 10 days (NWS for ~7 days + Open-Meteo for remaining days)
         daily_resp = requests.get(daily_url, headers=headers, timeout=5)
         daily_resp.raise_for_status()
         daily_periods_raw = daily_resp.json()['properties']['periods']
         
         daily_forecast = []
+        seen_dates = set()
+        first_forecast_date = None
         skip_next = False
         
         for i, period in enumerate(daily_periods_raw):
@@ -553,7 +657,7 @@ def get_weather():
                 skip_next = False
                 continue
                 
-            if len(daily_forecast) >= 5:
+            if len(daily_forecast) >= 10:
                 break
                 
             # Skip the leading overnight period if updating early in the morning
@@ -563,6 +667,8 @@ def get_weather():
             dt = datetime.datetime.fromisoformat(period['startTime'])
             day_name = dt.strftime('%a')
             date_str = dt.strftime('%Y-%m-%d')
+            if first_forecast_date is None:
+                first_forecast_date = date_str
             heat_idx = heat_index_map.get(date_str)
             hum_idx = humidity_map.get(date_str)
 
@@ -586,6 +692,7 @@ def get_weather():
                     'rain_chance': round(raw_chance / 5) * 5,
                     'short_forecast': period['shortForecast']
                 })
+                seen_dates.add(date_str)
                 skip_next = True
             elif not period['isDaytime']:
                 night_pop_raw = period.get('probabilityOfPrecipitation', {})
@@ -600,6 +707,40 @@ def get_weather():
                     'rain_chance': round(night_pop / 5) * 5,
                     'short_forecast': period['shortForecast']
                 })
+                seen_dates.add(date_str)
+
+        # Extend up to 10 days using Open-Meteo daily rows
+        def _wmo_short_forecast(code):
+            if code in (95, 96, 99):
+                return 'Thunderstorms'
+            if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+                return 'Rain Showers'
+            if code in (71, 73, 75, 77, 85, 86):
+                return 'Snow'
+            if code in (3, 45, 48):
+                return 'Cloudy'
+            if code in (1, 2):
+                return 'Partly Cloudy'
+            return 'Sunny'
+
+        for row in om_daily_rows:
+            if len(daily_forecast) >= 10:
+                break
+            if first_forecast_date and row['date'] < first_forecast_date:
+                continue
+            if row['date'] in seen_dates or row['high'] is None or row['low'] is None:
+                continue
+            dt_om = datetime.date.fromisoformat(row['date'])
+            daily_forecast.append({
+                'name': dt_om.strftime('%a'),
+                'high': row['high'],
+                'low': row['low'],
+                'heat_index': row['heat_index'],
+                'humidity': row['humidity'],
+                'rain_chance': row['rain_chance'],
+                'short_forecast': _wmo_short_forecast(row['code']),
+            })
+            seen_dates.add(row['date'])
 
         # 3. Process Active NWS Alerts for Exact Location
         active_alerts = get_active_alerts(headers)
@@ -649,30 +790,56 @@ def get_weather():
 # ==========================================
 # SCHOOL LUNCH LOGIC
 # ==========================================
-def load_menu():
-    if os.path.exists(MENU_FILE):
+def _normalize_school(school):
+    s = str(school or 'is').strip().lower()
+    return s if s in SCHOOL_MENUS else 'is'
+
+
+def get_menu_file(school='is'):
+    school = _normalize_school(school)
+    path = os.path.join(BASE_DIR, SCHOOL_MENUS[school]['file'])
+    if school == 'is' and not os.path.exists(path) and os.path.exists(LEGACY_MENU_FILE):
         try:
-            with open(MENU_FILE, 'r') as f:
+            os.replace(LEGACY_MENU_FILE, path)
+            print("[Menu Migration] Renamed legacy menu.json -> is_menu.json")
+        except Exception as e:
+            print(f"[Menu Migration Error]: {e}")
+            return LEGACY_MENU_FILE
+    return path
+
+
+def load_menu(school='is'):
+    menu_file = get_menu_file(school)
+    if os.path.exists(menu_file):
+        try:
+            with open(menu_file, 'r') as f:
                 return json.load(f)
         except Exception as e:
-            print(f"Menu Error: {e}")
+            print(f"Menu Error ({school}): {e}")
     return {}
 
-def save_menu(menu_data, merge=True):
+
+def save_menu(menu_data, merge=True, school='is'):
+    school = _normalize_school(school)
+    menu_file = get_menu_file(school)
     if merge:
-        current_data = load_menu()
+        current_data = load_menu(school)
         current_data.update(menu_data)
         data_to_write = current_data
     else:
         data_to_write = menu_data
-    with open(MENU_FILE, 'w') as f:
+    with open(menu_file, 'w') as f:
         json.dump(data_to_write, f, indent=2)
     # Refresh cache immediately
-    CACHE['lunch'] = get_lunch_menu()
+    if not isinstance(CACHE.get('lunch'), dict) or 'today' in CACHE.get('lunch', {}):
+        CACHE['lunch'] = get_lunch_menu()
+    else:
+        CACHE['lunch'][school] = get_lunch_menu(school)
 
-def get_lunch_menu():
+
+def _get_single_school_lunch(school='is'):
     try:
-        menu_data = load_menu()
+        menu_data = load_menu(school)
         now_dt = datetime.datetime.now(ZoneInfo(TIMEZONE))
         today_str = now_dt.strftime('%Y-%m-%d')
         today_weekday = now_dt.weekday()
@@ -708,7 +875,7 @@ def get_lunch_menu():
             'tomorrow_date_str': next_school_date_display
         }
     except Exception as e:
-        print(f"Menu Error: {e}")
+        print(f"Menu Error ({school}): {e}")
         return {
             'today': None,
             'tomorrow': None,
@@ -716,6 +883,12 @@ def get_lunch_menu():
             'tomorrow_button_label': "TOMORROW",
             'tomorrow_date_str': ''
         }
+
+
+def get_lunch_menu(school=None):
+    if school is not None:
+        return _get_single_school_lunch(school)
+    return {s: _get_single_school_lunch(s) for s in SCHOOL_MENUS}
 
 def load_activities():
     if os.path.exists(ACTIVITY_FILE):
@@ -731,6 +904,44 @@ def save_activities(data):
         json.dump(data, f, indent=2)
     # Refresh cache immediately
     CACHE['activity'] = get_school_activity()
+
+
+def _today_str():
+    return datetime.datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')
+
+
+def load_todos():
+    today_str = _today_str()
+    default_data = {
+        "kids": [
+            {"name": "Child 1", "items": ["Brush Teeth", "Get Dressed", "Pack Backpack", "Put on Shoes"]}
+        ],
+        "checked_date": today_str,
+        "checked": {}
+    }
+    data = default_data
+    if os.path.exists(TODO_FILE):
+        try:
+            with open(TODO_FILE, 'r') as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict) and isinstance(loaded.get("kids"), list):
+                data = loaded
+        except Exception as e:
+            print(f"Error loading todos: {e}")
+
+    if data.get("checked_date") != today_str:
+        data["checked_date"] = today_str
+        data["checked"] = {}
+        if os.path.exists(TODO_FILE):
+            save_todos(data)
+    if not isinstance(data.get("checked"), dict):
+        data["checked"] = {}
+    return data
+
+
+def save_todos(data):
+    with open(TODO_FILE, 'w') as f:
+        json.dump(data, f, indent=2)
 
 def get_school_activity():
     try:
@@ -863,6 +1074,302 @@ if os.getenv('AUTO_LOCATION_ENABLED', 'false').lower() in ('true', '1', 'yes'):
     except Exception as e:
         print(f"[WARNING] Failed to start Location Resolver daemon: {e}")
 
+def _validate_menu_entries(menu_data):
+    """Validate and normalize {YYYY-MM-DD: {entrees, sides}} entries from a menu dict."""
+    if not isinstance(menu_data, dict):
+        return {}
+    date_pattern = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+    valid_entries = {}
+    for k, v in menu_data.items():
+        if not isinstance(k, str) or not date_pattern.match(k.strip()):
+            continue
+        if not isinstance(v, dict):
+            continue
+        entrees = v.get('entrees', [])
+        sides = v.get('sides', [])
+        if not isinstance(entrees, list):
+            entrees = [str(entrees)]
+        if not isinstance(sides, list):
+            sides = [str(sides)]
+        valid_entries[k.strip()] = {
+            "entrees": entrees,
+            "sides": sides
+        }
+    return valid_entries
+
+
+def _resolve_school_sync_url(school):
+    explicit = os.getenv(f'{school.upper()}_MENU_SYNC_URL', '').strip()
+    if explicit:
+        return explicit, True
+    if not MENU_SYNC_URL:
+        return '', False
+    base = re.sub(r'/(?:(?:ps|is|ms|hs)_)?menu\.json$', '', MENU_SYNC_URL.rstrip('/'))
+    if school == 'is':
+        return MENU_SYNC_URL, True
+    return f"{base}/{SCHOOL_MENUS[school]['file']}", False
+
+
+def sync_remote_menu():
+    """Fetch remote menu URLs for configured schools and merge new/updated dates."""
+    any_ok = False
+    for school in SCHOOL_MENUS:
+        url, required = _resolve_school_sync_url(school)
+        if not url:
+            continue
+        try:
+            resp = requests.get(url, timeout=15)
+            if resp.status_code == 404 and not required:
+                continue
+            resp.raise_for_status()
+            payload = resp.json()
+            valid_entries = _validate_menu_entries(payload)
+            if not valid_entries:
+                if required:
+                    print(f"[Menu Sync] No valid entries returned from {url}")
+                continue
+            current = load_menu(school)
+            changed = any(current.get(k) != v for k, v in valid_entries.items())
+            if changed:
+                save_menu(valid_entries, merge=True, school=school)
+                print(f"[Menu Sync] Synced {len(valid_entries)} days for {school} from {url}")
+            any_ok = True
+        except Exception as e:
+            if required:
+                print(f"[Menu Sync Error ({school})]: {e}")
+    return any_ok
+
+
+def menu_sync_loop():
+    """Background daemon that syncs MENU_SYNC_URL on startup and every 24h (single Gunicorn worker)."""
+    lock_fh = None
+    if fcntl is not None:
+        try:
+            lock_fh = open('/tmp/familycenter_menu_sync.lock', 'w')
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+    time.sleep(5)
+    interval_sec = max(300, int(MENU_SYNC_INTERVAL_HOURS * 3600))
+    while True:
+        sync_remote_menu()
+        time.sleep(interval_sec)
+
+
+MENU_SYNC_URL = os.getenv('MENU_SYNC_URL', '').strip()
+MENU_SYNC_INTERVAL_HOURS = float(os.getenv('MENU_SYNC_INTERVAL_HOURS', '24'))
+if MENU_SYNC_URL:
+    threading.Thread(target=menu_sync_loop, daemon=True).start()
+    print(f"[INFO] Started Menu Sync daemon thread ({MENU_SYNC_URL}, every {MENU_SYNC_INTERVAL_HOURS}h).")
+
+
+SCREENSAVER_SYNC_STATE = {
+    "needs_reauth": False,
+    "folder_found": True,
+    "last_sync": None,
+    "error": None
+}
+
+
+def _load_screensaver_manifest():
+    if os.path.exists(SCREENSAVER_MANIFEST_FILE):
+        try:
+            with open(SCREENSAVER_MANIFEST_FILE, 'r') as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+def _save_screensaver_manifest(manifest):
+    with open(SCREENSAVER_MANIFEST_FILE, 'w') as f:
+        json.dump(manifest, f, indent=2)
+
+
+def _get_cached_screensaver_photo_dates():
+    manifest = _load_screensaver_manifest()
+    dates = {}
+    for fid, info in manifest.items():
+        if not isinstance(info, dict):
+            continue
+        fname = info.get('filename')
+        if fname and os.path.isfile(os.path.join(SCREENSAVER_CACHE_DIR, fname)):
+            dt = info.get('createdTime') or info.get('modifiedTime') or ''
+            if dt:
+                dates[f"/static/screensaver_cache/{fname}"] = dt
+    return dates
+
+
+def _get_cached_screensaver_photos():
+    manifest = _load_screensaver_manifest()
+    photos = []
+    for fid, info in manifest.items():
+        fname = info.get('filename') if isinstance(info, dict) else None
+        if fname and os.path.isfile(os.path.join(SCREENSAVER_CACHE_DIR, fname)):
+            photos.append(f"/static/screensaver_cache/{fname}")
+    return sorted(photos)
+
+
+def sync_screensaver_photos():
+    """Sync image files from the configured Google Drive root folder into SCREENSAVER_CACHE_DIR."""
+    settings = load_bg_settings()
+    if not settings.get('screensaver_enabled', True):
+        return _get_cached_screensaver_photos()
+
+    folder_name = (settings.get('screensaver_folder') or 'Family').strip() or 'Family'
+    token_file = os.path.join(BASE_DIR, 'token.json')
+    if not os.path.exists(token_file):
+        SCREENSAVER_SYNC_STATE.update({"needs_reauth": True, "error": "Missing token.json"})
+        return _get_cached_screensaver_photos()
+
+    try:
+        creds = Credentials.from_authorized_user_file(token_file)
+        if not creds.has_scopes(DRIVE_SCOPES):
+            SCREENSAVER_SYNC_STATE.update({
+                "needs_reauth": True,
+                "error": "Re-run get_token.py to grant Google Drive read access."
+            })
+            return _get_cached_screensaver_photos()
+        if creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+            with open(token_file, 'w') as token:
+                token.write(creds.to_json())
+
+        drive = build('drive', 'v3', credentials=creds)
+        safe_name = folder_name.replace("'", "\\'")
+        folder_res = drive.files().list(
+            q=f"name = '{safe_name}' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false",
+            spaces='drive',
+            fields='files(id, name)',
+            pageSize=5
+        ).execute()
+        folders = folder_res.get('files', [])
+        if not folders:
+            SCREENSAVER_SYNC_STATE.update({
+                "needs_reauth": False,
+                "folder_found": False,
+                "last_sync": datetime.datetime.now().isoformat(timespec='seconds'),
+                "error": f"Google Drive root folder '{folder_name}' not found."
+            })
+            return _get_cached_screensaver_photos()
+
+        folder_id = folders[0]['id']
+        files_res = drive.files().list(
+            q=f"'{folder_id}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false",
+            spaces='drive',
+            fields='files(id, name, mimeType, createdTime, modifiedTime)',
+            pageSize=200
+        ).execute()
+        remote_files = files_res.get('files', [])
+
+        manifest = _load_screensaver_manifest()
+        new_manifest = {}
+        mime_ext_map = {
+            'image/jpeg': '.jpg',
+            'image/png': '.png',
+            'image/webp': '.webp',
+            'image/gif': '.gif',
+            'image/heic': '.heic',
+            'image/heif': '.heif',
+            'image/bmp': '.bmp',
+            'image/tiff': '.tiff',
+        }
+        browser_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+        apple_convert_exts = {'.heic', '.heif', '.bmp', '.tif', '.tiff'}
+
+        for rf in remote_files:
+            fid = rf['id']
+            orig_name = rf.get('name', '')
+            mime_type = (rf.get('mimeType') or '').lower()
+            _, raw_ext = os.path.splitext(orig_name)
+            raw_ext = raw_ext.lower()
+            if not mime_type.startswith('image/') and raw_ext not in (browser_exts | apple_convert_exts):
+                continue
+
+            ext = raw_ext or mime_ext_map.get(mime_type, '.jpg')
+            needs_convert = ext in apple_convert_exts
+            target_ext = '.jpg' if needs_convert or ext not in browser_exts else ext
+            local_fname = f"{fid}{target_ext}"
+            local_path = os.path.join(SCREENSAVER_CACHE_DIR, local_fname)
+            mod_time = rf.get('modifiedTime', '')
+            created_time = rf.get('createdTime', '')
+
+            existing = manifest.get(fid)
+            if existing and existing.get('modifiedTime') == mod_time and os.path.isfile(local_path):
+                if created_time and not existing.get('createdTime'):
+                    existing['createdTime'] = created_time
+                new_manifest[fid] = existing
+                continue
+
+            media_bytes = drive.files().get_media(fileId=fid).execute()
+            if needs_convert:
+                try:
+                    import io
+                    from PIL import Image, ImageOps
+                    try:
+                        import pillow_heif
+                        pillow_heif.register_heif_opener()
+                    except ImportError:
+                        pass
+                    with Image.open(io.BytesIO(media_bytes)) as im:
+                        im = ImageOps.exif_transpose(im).convert('RGB')
+                        im.save(local_path, format='JPEG', quality=92)
+                except Exception as conv_err:
+                    print(f"[Screensaver Convert Error] {orig_name}: {conv_err}")
+                    continue
+            else:
+                with open(local_path, 'wb') as img_out:
+                    img_out.write(media_bytes)
+            new_manifest[fid] = {
+                'name': orig_name,
+                'filename': local_fname,
+                'createdTime': created_time,
+                'modifiedTime': mod_time
+            }
+
+        # Remove cached photos that were deleted from the Drive folder
+        keep_files = {info['filename'] for info in new_manifest.values()}
+        for old_fname in os.listdir(SCREENSAVER_CACHE_DIR):
+            if old_fname not in keep_files:
+                try:
+                    os.remove(os.path.join(SCREENSAVER_CACHE_DIR, old_fname))
+                except OSError:
+                    pass
+
+        _save_screensaver_manifest(new_manifest)
+        SCREENSAVER_SYNC_STATE.update({
+            "needs_reauth": False,
+            "folder_found": True,
+            "last_sync": datetime.datetime.now().isoformat(timespec='seconds'),
+            "error": None
+        })
+    except Exception as e:
+        SCREENSAVER_SYNC_STATE["error"] = str(e)
+        print(f"[Screensaver Sync Error]: {e}")
+    return _get_cached_screensaver_photos()
+
+
+def screensaver_sync_loop():
+    """Background daemon that syncs Google Drive Family photos every 30 minutes."""
+    lock_fh = None
+    if fcntl is not None:
+        try:
+            lock_fh = open('/tmp/familycenter_screensaver_sync.lock', 'w')
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+    time.sleep(8)
+    interval_sec = max(300, int(os.getenv('SCREENSAVER_POLL_MINUTES', '30')) * 60)
+    while True:
+        sync_screensaver_photos()
+        time.sleep(interval_sec)
+
+
+threading.Thread(target=screensaver_sync_loop, daemon=True).start()
+
+
 # ==========================================
 # FLASK ROUTES
 # ==========================================
@@ -875,18 +1382,13 @@ def index():
     activity_data = CACHE['activity'] or get_school_activity()
     radar_enabled = is_radar_enabled()
     
-    if isinstance(lunch_data, dict) and ('today' in lunch_data or 'tomorrow' in lunch_data):
-        lunch = lunch_data.get('today')
-        tomorrow_lunch = lunch_data.get('tomorrow')
-        tomorrow_title = lunch_data.get('tomorrow_title', "Tomorrow's Menu")
-        tomorrow_button_label = lunch_data.get('tomorrow_button_label', "TOMORROW")
-        tomorrow_date_str = lunch_data.get('tomorrow_date_str', '')
-    else:
-        lunch = lunch_data
-        tomorrow_lunch = None
-        tomorrow_title = "Tomorrow's Menu"
-        tomorrow_button_label = "TOMORROW"
-        tomorrow_date_str = ''
+    lunches = lunch_data if isinstance(lunch_data, dict) and 'is' in lunch_data else {s: _get_single_school_lunch(s) for s in SCHOOL_MENUS}
+    is_lunch = lunches.get('is', {})
+    lunch = is_lunch.get('today')
+    tomorrow_lunch = is_lunch.get('tomorrow')
+    tomorrow_title = is_lunch.get('tomorrow_title', "Tomorrow's Menu")
+    tomorrow_button_label = is_lunch.get('tomorrow_button_label', "TOMORROW")
+    tomorrow_date_str = is_lunch.get('tomorrow_date_str', '')
 
     if isinstance(activity_data, dict) and ('today' in activity_data or 'tomorrow' in activity_data):
         activity = activity_data.get('today')
@@ -908,6 +1410,8 @@ def index():
         events=events,
         weather=weather,
         lunch=lunch,
+        lunches=lunches,
+        school_menus=SCHOOL_MENUS,
         tomorrow_lunch=tomorrow_lunch,
         tomorrow_title=tomorrow_title,
         tomorrow_button_label=tomorrow_button_label,
@@ -924,7 +1428,8 @@ def index():
         ui_refresh=UI_REFRESH,
         radar_enabled=radar_enabled,
         clothing_enabled=is_clothing_enabled(),
-        entree_images=load_entree_images()
+        entree_images=load_entree_images(),
+        has_basketball_sync=bool(sync_basketball_games and os.path.exists(os.path.join(BASE_DIR, 'basketball_config.json')))
     )
 
 @app.route('/api/calendars', methods=['GET', 'POST'])
@@ -968,7 +1473,7 @@ def api_calendars():
     creds = None
     token_file = os.path.join(BASE_DIR, 'token.json')
     if os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, SCOPES)
+        creds = Credentials.from_authorized_user_file(token_file)
 
     if not creds or not creds.valid:
         try:
@@ -1020,7 +1525,8 @@ def api_calendars():
             "status": "success",
             "calendars": calendars,
             "selected_calendar_ids": list(selected_ids),
-            "basketball_sync_minutes": basketball_sync_minutes
+            "basketball_sync_minutes": basketball_sync_minutes,
+            "has_basketball_sync": bool(sync_basketball_games and os.path.exists(os.path.join(BASE_DIR, 'basketball_config.json')))
         })
     except Exception as e:
         err_str = str(e)
@@ -1055,6 +1561,185 @@ def api_sync_basketball():
         })
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+DEFAULT_LAYOUT_RADAR = [
+    {"id": "clock", "x": 0, "y": 0, "w": 3, "h": 2},
+    {"id": "lunch", "x": 0, "y": 2, "w": 3, "h": 3},
+    {"id": "activity", "x": 0, "y": 5, "w": 3, "h": 2},
+    {"id": "clothing", "x": 0, "y": 7, "w": 3, "h": 2},
+    {"id": "temp", "x": 3, "y": 0, "w": 2, "h": 9},
+    {"id": "today", "x": 5, "y": 0, "w": 4, "h": 9},
+    {"id": "schedule", "x": 9, "y": 0, "w": 3, "h": 9},
+    {"id": "radar", "x": 0, "y": 9, "w": 4, "h": 3},
+    {"id": "forecast", "x": 4, "y": 9, "w": 8, "h": 3},
+]
+
+DEFAULT_LAYOUT_NORMAL = [
+    {"id": "clock", "x": 0, "y": 0, "w": 3, "h": 2},
+    {"id": "lunch", "x": 0, "y": 2, "w": 3, "h": 3},
+    {"id": "activity", "x": 0, "y": 5, "w": 3, "h": 2},
+    {"id": "clothing", "x": 0, "y": 7, "w": 3, "h": 2},
+    {"id": "temp", "x": 3, "y": 0, "w": 2, "h": 9},
+    {"id": "today", "x": 5, "y": 0, "w": 4, "h": 9},
+    {"id": "schedule", "x": 9, "y": 0, "w": 3, "h": 9},
+    {"id": "forecast", "x": 0, "y": 9, "w": 12, "h": 3},
+]
+
+
+def _sanitize_layout_items(items, fallback=None):
+    if fallback is None:
+        fallback = DEFAULT_LAYOUT_NORMAL
+    if not isinstance(items, list):
+        return fallback
+    valid_ids = {item["id"] for item in DEFAULT_LAYOUT_RADAR} | {m["widget_id"] for m in SCHOOL_MENUS.values()} | {"todo"}
+    cleaned = []
+    for item in items:
+        wid = str(item.get("id") or "")
+        if wid in valid_ids:
+            cleaned.append({
+                "id": wid,
+                "x": max(0, min(11, int(item.get("x", 0)))),
+                "y": max(0, int(item.get("y", 0))),
+                "w": max(1, min(12, int(item.get("w", 3)))),
+                "h": max(1, int(item.get("h", 2))),
+            })
+    return cleaned or fallback
+
+
+def _load_layout_store():
+    store = {
+        "normal": DEFAULT_LAYOUT_NORMAL,
+        "radar_active": DEFAULT_LAYOUT_RADAR,
+        "presets": {},
+    }
+    if os.path.exists(LAYOUT_FILE):
+        try:
+            with open(LAYOUT_FILE, 'r') as f:
+                raw = json.load(f)
+            if isinstance(raw, list):
+                store["normal"] = _sanitize_layout_items(raw, DEFAULT_LAYOUT_NORMAL)
+            elif isinstance(raw, dict):
+                if "normal" in raw:
+                    store["normal"] = _sanitize_layout_items(raw.get("normal"), DEFAULT_LAYOUT_NORMAL)
+                elif "active" in raw:
+                    store["normal"] = _sanitize_layout_items(raw.get("active"), DEFAULT_LAYOUT_NORMAL)
+                if "radar_active" in raw:
+                    store["radar_active"] = _sanitize_layout_items(raw.get("radar_active"), DEFAULT_LAYOUT_RADAR)
+                if isinstance(raw.get("presets"), dict):
+                    store["presets"] = {
+                        str(k)[:40]: {
+                            "normal": _sanitize_layout_items(
+                                v.get("normal") if isinstance(v, dict) and "normal" in v else (v.get("layout") if isinstance(v, dict) else v),
+                                DEFAULT_LAYOUT_NORMAL,
+                            ),
+                            "radar_active": _sanitize_layout_items(
+                                v.get("radar_active") if isinstance(v, dict) and "radar_active" in v else DEFAULT_LAYOUT_RADAR,
+                                DEFAULT_LAYOUT_RADAR,
+                            ),
+                        }
+                        for k, v in raw["presets"].items()
+                        if str(k).strip()
+                    }
+        except Exception:
+            pass
+    return store
+
+
+def _save_layout_store(store):
+    with open(LAYOUT_FILE, 'w') as f:
+        json.dump(store, f, indent=2)
+
+
+@app.route('/api/layout', methods=['GET', 'POST', 'DELETE'])
+def api_layout():
+    store = _load_layout_store()
+    if request.method == 'DELETE':
+        body = request.get_json(silent=True) or {}
+        mode = body.get("mode")
+        if mode == "radar_active":
+            store["radar_active"] = DEFAULT_LAYOUT_RADAR
+        elif mode == "normal":
+            store["normal"] = DEFAULT_LAYOUT_NORMAL
+        else:
+            store["normal"] = DEFAULT_LAYOUT_NORMAL
+            store["radar_active"] = DEFAULT_LAYOUT_RADAR
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
+            "presets": store["presets"],
+        })
+
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        if "normal" in body:
+            store["normal"] = _sanitize_layout_items(body.get("normal"), DEFAULT_LAYOUT_NORMAL)
+        if "radar_active" in body:
+            store["radar_active"] = _sanitize_layout_items(body.get("radar_active"), DEFAULT_LAYOUT_RADAR)
+        if "mode" in body and "layout" in body:
+            m = "radar_active" if body["mode"] == "radar_active" else "normal"
+            fb = DEFAULT_LAYOUT_RADAR if m == "radar_active" else DEFAULT_LAYOUT_NORMAL
+            store[m] = _sanitize_layout_items(body.get("layout"), fb)
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
+            "presets": store["presets"],
+        })
+
+    return jsonify({
+        "normal": store["normal"],
+        "radar_active": store["radar_active"],
+        "presets": store["presets"],
+        "default_normal": DEFAULT_LAYOUT_NORMAL,
+        "default_radar": DEFAULT_LAYOUT_RADAR,
+    })
+
+
+@app.route('/api/layout/presets', methods=['POST', 'DELETE'])
+def api_layout_presets():
+    store = _load_layout_store()
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()[:40]
+    if not name:
+        return jsonify({"status": "error", "error": "Missing preset name"}), 400
+
+    if request.method == 'DELETE':
+        store["presets"].pop(name, None)
+        _save_layout_store(store)
+        return jsonify({"status": "success", "presets": store["presets"]})
+
+    action = str(body.get("action") or "save")
+    if action == "load":
+        preset = store["presets"].get(name)
+        if not preset:
+            return jsonify({"status": "error", "error": "Preset not found"}), 404
+        store["normal"] = _sanitize_layout_items(preset.get("normal"), DEFAULT_LAYOUT_NORMAL)
+        store["radar_active"] = _sanitize_layout_items(preset.get("radar_active"), DEFAULT_LAYOUT_RADAR)
+        _save_layout_store(store)
+        return jsonify({
+            "status": "success",
+            "normal": store["normal"],
+            "radar_active": store["radar_active"],
+            "presets": store["presets"],
+        })
+
+    store["presets"][name] = {
+        "normal": _sanitize_layout_items(body.get("normal", store["normal"]), DEFAULT_LAYOUT_NORMAL),
+        "radar_active": _sanitize_layout_items(body.get("radar_active", store["radar_active"]), DEFAULT_LAYOUT_RADAR),
+    }
+    store["normal"] = store["presets"][name]["normal"]
+    store["radar_active"] = store["presets"][name]["radar_active"]
+    _save_layout_store(store)
+    return jsonify({
+        "status": "success",
+        "normal": store["normal"],
+        "radar_active": store["radar_active"],
+        "presets": store["presets"],
+    })
+
 
 @app.route('/api/bg-settings', methods=['GET', 'POST'])
 def bg_settings():
@@ -1160,7 +1845,8 @@ def api_activities():
 
 @app.route('/api/menu', methods=['GET'])
 def api_get_menu():
-    menu_data = load_menu()
+    school = _normalize_school(request.args.get('school', 'is'))
+    menu_data = load_menu(school)
     today_str = datetime.datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')
     upcoming = []
     for d in sorted(menu_data.keys()):
@@ -1169,6 +1855,9 @@ def api_get_menu():
             if len(upcoming) >= 15:
                 break
     return jsonify({
+        "school": school,
+        "label": SCHOOL_MENUS[school]['label'],
+        "schools": {k: {"label": v["label"], "file": v["file"]} for k, v in SCHOOL_MENUS.items()},
         "total_days": len(menu_data),
         "upcoming": upcoming,
         "menu": menu_data
@@ -1177,49 +1866,44 @@ def api_get_menu():
 @app.route('/api/upload-menu', methods=['POST'])
 def api_upload_menu():
     try:
+        school_param = request.form.get('school') or request.args.get('school')
         menu_data = None
         if 'file' in request.files:
             file = request.files['file']
             if file.filename == '':
                 return jsonify({"error": "No file selected"}), 400
+            if not school_param:
+                fname = file.filename.lower()
+                for s in SCHOOL_MENUS:
+                    if fname.startswith(f"{s}_"):
+                        school_param = s
+                        break
             content = file.read().decode('utf-8')
             menu_data = json.loads(content)
         elif request.is_json:
             menu_data = request.json
+            if isinstance(menu_data, dict) and not school_param and 'school' in menu_data:
+                school_param = menu_data.get('school')
         else:
             return jsonify({"error": "No JSON file or payload provided"}), 400
 
         if not isinstance(menu_data, dict):
             return jsonify({"error": "Root element must be a JSON object mapping date strings to meals"}), 400
 
-        # Validate entries
-        date_pattern = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-        valid_entries = {}
-        for k, v in menu_data.items():
-            if not isinstance(k, str) or not date_pattern.match(k.strip()):
-                continue
-            if not isinstance(v, dict):
-                continue
-            entrees = v.get('entrees', [])
-            sides = v.get('sides', [])
-            if not isinstance(entrees, list):
-                entrees = [str(entrees)]
-            if not isinstance(sides, list):
-                sides = [str(sides)]
-            valid_entries[k.strip()] = {
-                "entrees": entrees,
-                "sides": sides
-            }
+        school = _normalize_school(school_param or 'is')
+        valid_entries = _validate_menu_entries(menu_data)
 
         if not valid_entries:
             return jsonify({"error": "No valid meal date entries found (expected keys formatted as YYYY-MM-DD)"}), 400
 
-        save_menu(valid_entries, merge=True)
+        save_menu(valid_entries, merge=True, school=school)
 
         return jsonify({
             "status": "success",
+            "school": school,
+            "label": SCHOOL_MENUS[school]['label'],
             "count": len(valid_entries),
-            "total_days": len(load_menu())
+            "total_days": len(load_menu(school))
         })
     except json.JSONDecodeError as jde:
         return jsonify({"error": f"Invalid JSON syntax: {jde.msg}"}), 400
@@ -1228,8 +1912,14 @@ def api_upload_menu():
 
 @app.route('/api/entree-images', methods=['GET'])
 def api_get_entree_images():
-    menu_data = load_menu()
-    all_entrees = sorted(list(set(e for day in menu_data.values() for e in day.get('entrees', []) if e)))
+    entree_set = set()
+    for s in SCHOOL_MENUS:
+        menu_data = load_menu(s)
+        for day in menu_data.values():
+            for e in day.get('entrees', []):
+                if e:
+                    entree_set.add(e)
+    all_entrees = sorted(entree_set)
     mapping = load_entree_images()
     return jsonify({
         "images": mapping,
@@ -1252,20 +1942,148 @@ def api_upload_entree_photo():
         if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
             ext = 'jpg'
         filename = f"{slugify_entree(entree_name)}.{ext}"
-        filepath = os.path.join(ENTREE_IMG_FOLDER, filename)
+        filepath = os.path.join(ENTREE_CUSTOM_IMG_FOLDER, filename)
         file.save(filepath)
 
-        mapping = load_entree_images()
-        mapping[entree_name] = f"/static/entrees/{filename}"
+        mapping = {}
+        if os.path.exists(ENTREE_IMG_FILE):
+            try:
+                with open(ENTREE_IMG_FILE, 'r') as f:
+                    mapping = json.load(f)
+            except Exception:
+                mapping = {}
+        mapping[entree_name] = f"/static/entrees_custom/{filename}"
         save_entree_images(mapping)
 
         return jsonify({
             "status": "success",
             "entree_name": entree_name,
-            "url": f"/static/entrees/{filename}"
+            "url": f"/static/entrees_custom/{filename}"
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/screensaver/photos', methods=['GET'])
+def api_screensaver_photos():
+    settings = load_bg_settings()
+    photos = _get_cached_screensaver_photos()
+    return jsonify({
+        "enabled": bool(settings.get("screensaver_enabled", True)),
+        "folder": settings.get("screensaver_folder", "Family"),
+        "idle_minutes": settings.get("screensaver_idle_minutes", 5),
+        "slide_seconds": settings.get("screensaver_slide_seconds", 15),
+        "photos": photos,
+        "photo_dates": _get_cached_screensaver_photo_dates(),
+        "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
+        "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
+        "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
+        "error": SCREENSAVER_SYNC_STATE.get("error")
+    })
+
+
+@app.route('/api/screensaver/sync', methods=['POST'])
+def api_screensaver_sync():
+    photos = sync_screensaver_photos()
+    return jsonify({
+        "status": "ok",
+        "count": len(photos),
+        "photos": photos,
+        "photo_dates": _get_cached_screensaver_photo_dates(),
+        "needs_reauth": SCREENSAVER_SYNC_STATE.get("needs_reauth", False),
+        "folder_found": SCREENSAVER_SYNC_STATE.get("folder_found", True),
+        "last_sync": SCREENSAVER_SYNC_STATE.get("last_sync"),
+        "error": SCREENSAVER_SYNC_STATE.get("error")
+    })
+
+
+@app.route('/api/todo', methods=['GET', 'POST'])
+def api_todo():
+    data = load_todos()
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        raw_kids = body.get('kids', [])
+        cleaned_kids = []
+        if isinstance(raw_kids, list):
+            for k in raw_kids:
+                if not isinstance(k, dict):
+                    continue
+                name = str(k.get('name') or '').strip()[:40]
+                if not name:
+                    continue
+                raw_items = k.get('items', [])
+                items = [str(it).strip()[:120] for it in raw_items if str(it).strip()] if isinstance(raw_items, list) else []
+                cleaned_kids.append({"name": name, "items": items})
+
+        old_checked = data.get("checked", {})
+        new_checked = {}
+        for k in cleaned_kids:
+            prev = old_checked.get(k["name"], [])
+            new_checked[k["name"]] = [idx for idx in prev if isinstance(idx, int) and 0 <= idx < len(k["items"])]
+
+        data = {
+            "kids": cleaned_kids,
+            "checked_date": _today_str(),
+            "checked": new_checked,
+            "reward_image": data.get("reward_image", "")
+        }
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+    return jsonify(data)
+
+
+@app.route('/api/todo/toggle', methods=['POST'])
+def api_todo_toggle():
+    data = load_todos()
+    body = request.get_json(silent=True) or {}
+    if body.get('reset_all'):
+        data["checked"] = {}
+        data["checked_date"] = _today_str()
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+
+    kid_name = str(body.get('kid') or '').strip()
+    idx = body.get('index')
+    checked = bool(body.get('checked'))
+    if not kid_name or not isinstance(idx, int):
+        return jsonify({"status": "error", "error": "Missing kid or index"}), 400
+
+    cur_set = set(data["checked"].get(kid_name, []))
+    if checked:
+        cur_set.add(idx)
+    else:
+        cur_set.discard(idx)
+    data["checked"][kid_name] = sorted(cur_set)
+    save_todos(data)
+    return jsonify({"status": "success", **data})
+
+
+@app.route('/api/todo/reward-photo', methods=['POST', 'DELETE'])
+def api_todo_reward_photo():
+    data = load_todos()
+    if request.method == 'DELETE':
+        data["reward_image"] = ""
+        save_todos(data)
+        return jsonify({"status": "success", **data})
+
+    if 'file' not in request.files:
+        return jsonify({"status": "error", "error": "No file uploaded"}), 400
+    file = request.files['file']
+    if not file.filename:
+        return jsonify({"status": "error", "error": "No file selected"}), 400
+    ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else 'jpg'
+    if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
+        ext = 'jpg'
+    fname = f"reward.{ext}"
+    for old in os.listdir(TODO_REWARD_DIR):
+        try:
+            os.remove(os.path.join(TODO_REWARD_DIR, old))
+        except OSError:
+            pass
+    file.save(os.path.join(TODO_REWARD_DIR, fname))
+    data["reward_image"] = f"/static/todo_reward/{fname}?v={int(time.time())}"
+    save_todos(data)
+    return jsonify({"status": "success", **data})
 
 
 if __name__ == '__main__':

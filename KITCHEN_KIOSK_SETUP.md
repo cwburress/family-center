@@ -69,7 +69,7 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
    ```
    - Place your Google OAuth `credentials.json` in `~/family_center/`.
    - Run `./venv/bin/python get_token.py` (or `auth_calendar.bat` on Windows and copy `token.json` over) to authorize Google Calendar and generate `token.json`.
-   - Copy `menu.sample.json` → `menu.json` and `activity.sample.json` → `activity.json` if starting fresh.
+   - Copy `menu.sample.json` → `is_menu.json` (and optionally `ps_menu.json`, `ms_menu.json`, `hs_menu.json`) and `activity.sample.json` → `activity.json` if starting fresh (or set `MENU_SYNC_URL=https://www.swadofel.com/is_menu.json` in `.env` to auto-sync available school menus daily with no manual uploads).
 
 3. **Create the `systemd` service** (`/etc/systemd/system/familycenter.service`):
    ```ini
@@ -235,4 +235,49 @@ If the Pi will run on Wi-Fi behind the monitor instead of Ethernet:
    ```bash
    systemctl --user start kiosk-screen-off.service && sleep 5 && systemctl --user start kiosk-screen-on.service
    ```
+
+---
+
+## 6. Automatic Nightly GitHub Updates (`auto_update.sh`)
+
+To have a kiosk automatically pull new releases from `main` overnight (without touching `.env`, `token.json`, `bg_settings.json`, `layout_config.json`, or `*_menu.json`):
+
+1. **Make `auto_update.sh` executable:**
+   ```bash
+   chmod +x ~/family_center/auto_update.sh
+   ```
+
+2. **Create a 3:00 AM `systemd` service & timer:**
+   ```bash
+   sudo tee /etc/systemd/system/familycenter-update.service > /dev/null << EOF
+   [Unit]
+   Description=Auto-update Family Center from GitHub main
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   User=$USER
+   WorkingDirectory=/home/$USER/family_center
+   ExecStart=/home/$USER/family_center/auto_update.sh
+   EOF
+
+   sudo tee /etc/systemd/system/familycenter-update.timer > /dev/null << 'EOF'
+   [Unit]
+   Description=Check GitHub for Family Center updates daily at 3:00 AM
+
+   [Timer]
+   OnCalendar=*-*-* 03:00:00
+   Persistent=true
+
+   [Install]
+   WantedBy=timers.target
+   EOF
+
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now familycenter-update.timer
+   ```
+
+   *(Note: Allow passwordless `systemctl restart familycenter` in `/etc/sudoers.d/` if your install uses `systemd` instead of `restart.sh`.)*
+
 
