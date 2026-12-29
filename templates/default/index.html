@@ -3691,6 +3691,8 @@
 
     <div id="screensaver-overlay" style="display: none; position: fixed; inset: 0; background: #000000; z-index: 25000; cursor: pointer; align-items: center; justify-content: center; overflow: hidden;">
         <img id="screensaver-img" src="" alt="Family Photo" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.8s ease-in-out; pointer-events: none; user-select: none;">
+        <button type="button" id="screensaver-prev-btn" class="screensaver-nav-btn" onclick="stepScreensaverSlide(-1, event)" aria-label="Previous photo" style="position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 25001; width: 54px; height: 72px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.42); color: rgba(255,255,255,0.9); font-size: 2rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);">&#8249;</button>
+        <button type="button" id="screensaver-next-btn" class="screensaver-nav-btn" onclick="stepScreensaverSlide(1, event)" aria-label="Next photo" style="position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 25001; width: 54px; height: 72px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.42); color: rgba(255,255,255,0.9); font-size: 2rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);">&#8250;</button>
         <div id="screensaver-date" style="position: fixed; bottom: 24px; left: 28px; color: rgba(255,255,255,0.82); font-size: 1.15rem; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,0.88); pointer-events: none; letter-spacing: 0.3px;"></div>
         <div id="screensaver-clock" style="position: fixed; bottom: 20px; right: 28px; color: rgba(255,255,255,0.85); font-size: 2rem; font-weight: 800; text-shadow: 0 2px 10px rgba(0,0,0,0.85); pointer-events: none; letter-spacing: 0.5px;"></div>
     </div>
@@ -3772,7 +3774,7 @@
             return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
         }
 
-        function _showNextScreensaverSlide() {
+        function _renderScreensaverSlide(idx) {
             const img = document.getElementById('screensaver-img');
             const clk = document.getElementById('screensaver-clock');
             const dateEl = document.getElementById('screensaver-date');
@@ -3785,10 +3787,11 @@
                 clk.textContent = `${h}:${m} ${ampm}`;
             }
             if (!img || screensaverPhotos.length === 0) return;
-            const src = screensaverPhotos[screensaverIdx % screensaverPhotos.length];
-            screensaverIdx = (screensaverIdx + 1) % screensaverPhotos.length;
+            const len = screensaverPhotos.length;
+            screensaverIdx = ((idx % len) + len) % len;
+            const src = screensaverPhotos[screensaverIdx];
             const dateLabel = _formatScreensaverDate(screensaverPhotoDates[src]);
-            if (img.getAttribute('src') === src && screensaverPhotos.length === 1) {
+            if (img.getAttribute('src') === src && len === 1) {
                 if (dateEl) dateEl.textContent = dateLabel;
                 img.style.opacity = '1';
                 return;
@@ -3801,6 +3804,23 @@
                 };
                 img.src = src;
             }, 300);
+        }
+
+        function _showNextScreensaverSlide() {
+            if (screensaverPhotos.length === 0) return;
+            _renderScreensaverSlide(screensaverIdx + 1);
+        }
+
+        function stepScreensaverSlide(delta, e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            if (!screensaverActive || screensaverPhotos.length === 0) return;
+            _renderScreensaverSlide(screensaverIdx + delta);
+            clearInterval(screensaverSlideTimer);
+            const slideMs = Math.max(3, parseInt(bgConfig.screensaver_slide_seconds, 10) || 15) * 1000;
+            screensaverSlideTimer = setInterval(_showNextScreensaverSlide, slideMs);
         }
 
         async function previewScreensaver() {
@@ -3829,7 +3849,7 @@
             screensaverActive = true;
             screensaverIdx = Math.floor(Math.random() * screensaverPhotos.length);
             overlay.style.display = 'flex';
-            _showNextScreensaverSlide();
+            _renderScreensaverSlide(screensaverIdx);
             const slideMs = Math.max(3, parseInt(bgConfig.screensaver_slide_seconds, 10) || 15) * 1000;
             screensaverSlideTimer = setInterval(_showNextScreensaverSlide, slideMs);
         }
@@ -3863,6 +3883,13 @@
         ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
             window.addEventListener(evt, (e) => {
                 if (screensaverActive) {
+                    if (e.target && e.target.closest && e.target.closest('.screensaver-nav-btn')) {
+                        return;
+                    }
+                    if (evt === 'keydown' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                        stepScreensaverSlide(e.key === 'ArrowLeft' ? -1 : 1, e);
+                        return;
+                    }
                     stopScreensaver(e);
                 } else {
                     resetScreensaverIdleTimer();
